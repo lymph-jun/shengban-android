@@ -33,3 +33,36 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# --- VoiceMate additions ---
+# 本地构建依赖与平台库
+android.jar
+# 其他签名/密钥/环境变量文件
+*.p12
+*.pem
+*.key
+*.p8
+*.bks
+keystore.properties
+signing.properties
+.env
+.env.*
+# 本地测试音视频/媒体文件
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.opus
+*.webm
+*.amr
+*.3gp
+*.mp4
+*.mov
+# 备份/临时文件
+*.bak
+*.bak-*
+*.tmp
+*.zip
+.vscode/

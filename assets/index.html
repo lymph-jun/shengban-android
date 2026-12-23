@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="description" content="声伴 VoiceMate：上传录音或视频复刻声音，用克隆的声音和 AI 伙伴语音通话，可接入大模型 API。">
+  <title>声伴 · 声音复刻与语音通话</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%23ff5c9a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M14 32v0M22 24v16M30 18v28M38 23v18M46 27v10M54 32v0' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1>声伴</h1>
+        <p>声音复刻 · 语音通话</p>
+      </div>
+    </div>
+    <div class="top-status" id="topStatus"><span class="dot"></span><span id="topStatusText">待配置</span></div>
+  </header>
+
+  <main id="main">
+    <!-- ======================= 声音 ======================= -->
+    <section id="view-voices" class="view active" aria-label="声音">
+      <div id="currentVoiceWrap"></div>
+
+      <section class="card" id="cloneCard">
+        <div class="card-head">
+          <div>
+            <h2>克隆新声音</h2>
+            <p class="sub">用一段录音或视频复刻声音</p>
+          </div>
+          <span class="badge" id="cloneProviderPill">硅基流动</span>
+        </div>
+        <p class="hint" id="cloneHint"></p>
+
+        <div class="step-line"><span class="step-no">1</span><span>上传音频 / 视频，或直接录一段</span></div>
+        <div class="row gap">
+          <button type="button" class="btn primary" id="pickBtn">上传音频 / 视频</button>
+          <button type="button" class="btn ghost" id="recBtn">直接录音</button>
+        </div>
+        <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.mp4,.mov,.mkv,.webm" hidden>
+        <div class="rec-bar" id="recBar" hidden>
+          <span class="rec-dot"></span>
+          <span class="rec-label">正在录音</span>
+          <span class="rec-time" id="recTime">0:00</span>
+          <span class="mini">最长 30 秒，说 8~10 秒最合适</span>
+        </div>
+
+        <div class="sample-box" id="sampleBox" hidden>
+          <div class="step-line"><span class="step-no">2</span><span>截取最清晰的一段</span></div>
+          <div class="sample-meta">
+            <b id="sampleName">录音</b>
+            <span class="mini" id="sampleDur"></span>
+          </div>
+          <canvas id="waveCanvas" class="wave" height="64"></canvas>
+          <div class="trim-row">
+            <label for="trimStart">起始 <span class="em" id="trimStartVal">0.0s</span></label>
+            <input type="range" id="trimStart" min="0" max="0" step="0.1" value="0">
+          </div>
+          <div class="trim-row trim-controls">
+            <label for="trimLen" class="trim-len">片段长度
+              <select id="trimLen"></select>
+            </label>
+            <button type="button" class="btn tiny ghost" id="previewSampleBtn">试听片段</button>
+            <button type="button" class="btn tiny text" id="clearSampleBtn">移除</button>
+          </div>
+          <p class="hint warn" id="sampleWarn"></p>
+        </div>
+
+        <div class="info-box" id="infoBox" hidden>
+          <div class="step-line"><span class="step-no">3</span><span>填写声音信息并开始克隆</span></div>
+          <label class="field"><span>声音名称</span>
+            <input id="voiceNameInput" maxlength="20" placeholder="例如：我的声音 / 爸爸的声音" autocomplete="off">
+          </label>
+          <div class="field" id="transcriptField">
+            <label for="transcriptInput">录音里说了什么？<span class="mini">（需与录音内容一致）</span></label>
+            <textarea id="transcriptInput" rows="2" placeholder="例如：今天天气真不错，我们出去走走吧。" autocomplete="off"></textarea>
+            <div class="row between">
+              <button type="button" class="btn tiny ghost" id="autoTranscribeBtn">自动识别文字</button>
+              <span class="mini" id="transcribeStatus"></span>
+            </div>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="consentCheck">
+            <span>我确认已获得该声音所有者的明确授权，仅用于合法用途，不会用于冒充、诈骗或侵犯他人权益。</span>
+          </label>
+          <button type="button" class="btn primary block" id="cloneBtn" disabled>开始克隆声音</button>
+          <p class="error" id="cloneError"></p>
+          <p class="mini" id="cloneKeyHint"></p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>我的声音</h2>
+          <span class="mini" id="voiceCount"></span>
+        </div>
+        <div id="voiceList" class="voice-list"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>预设音色</h2>
+          <span class="mini" id="presetSub">硅基流动 系统音色 · 无需克隆</span>
+        </div>
+        <div id="presetList" class="preset-grid"></div>
+      </section>
+
+      <p class="footnote">请仅使用你本人或已获明确授权的声音。克隆后的声音由第三方服务商合成，请遵守当地法律法规。</p>
+    </section>
+
+    <!-- ======================= 对话 ======================= -->
+    <section id="view-chat" class="view" aria-label="对话">
+      <div class="chat-head">
+        <div class="chat-who">
+          <div class="avatar" id="chatAvatar">伴</div>
+          <div class="chat-who-text">
+            <div class="chat-name" id="chatPersonaName">小伴</div>
+            <button type="button" class="chat-voice" id="chatVoiceHint" title="更换音色">未选择音色</button>
+          </div>
+        </div>
+        <div class="chat-actions">
+          <button type="button" class="call-pill" id="callBtn" title="开始语音通话">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+            <span>通话</span>
+          </button>
+          <button type="button" class="icon-btn" id="clearChatBtn" title="开始新对话">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="chatList" class="chat-list" aria-live="polite"></div>
+
+      <div class="composer-wrap">
+        <div class="composer" id="composer">
+          <button type="button" class="mic-btn" id="chatMicBtn" title="语音输入" aria-label="语音输入">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+          </button>
+          <input id="chatInput" type="text" placeholder="说点什么…" autocomplete="off" enterkeyhint="send" maxlength="2000">
+          <button type="button" class="send-btn" id="sendBtn">发送</button>
+        </div>
+        <div class="composer-sub">
+          <label class="switch" title="自动朗读回复">
+            <input type="checkbox" id="autoSpeakCheck" data-setting="autoSpeak">
+            <span class="slider"></span>
+          </label>
+          <span>自动朗读回复</span>
+          <span class="spacer"></span>
+          <span class="mini">语音通话会一直用当前音色说话</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 设置 ======================= -->
+    <section id="view-settings" class="view" aria-label="设置">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>语音服务</h2>
+            <p class="sub">声音复刻 + 文字转语音（在所选服务商处计费）</p>
+          </div>
+        </div>
+        <div class="seg" id="providerSeg" role="tablist" aria-label="声音服务商">
+          <button type="button" data-provider="siliconflow">硅基流动</button>
+          <button type="button" data-provider="minimax">MiniMax</button>
+          <button type="button" data-provider="stepfun">StepFun</button>
+          <button type="button" data-provider="elevenlabs">ElevenLabs</button>
+        </div>
+
+        <div data-provider-panel="siliconflow">
+          <label class="field"><span>硅基流动 API Key</span>
+            <div class="key-row">
+              <input id="sfKey" data-setting="sfKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+              <button type="button" class="eye" data-eye="sfKey">显示</button>
+            </div>
+          </label>
+          <p class="hint">在 <a class="link" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener">cloud.siliconflow.cn/account/ak</a> 创建 Key。克隆使用 CosyVoice2-0.5B：克隆前需在硅基流动完成<b>实名认证</b>；声音复刻上传通常不收费，合成按字数计费（约 0.0003 元/字，以官网为准），账户需有少量余额。参考音频建议 8~10 秒（上限 30 秒），克隆时需要提供与录音一致的原文（应用会自动识别）。同一个 Key 还可用于语音识别 SenseVoice 和大模型。</p>
+        </div>
+
+        <div data-provider-panel="minimax" hidden>
+          <label class="field"><span>MiniMax API Key</span>
+            <div class="key-row">
+              <input id="mmKey" data-setting="mmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 MiniMax API Key">
+              <button type="button" class="eye" data-eye="mmKey">显示</button>
+            </div>
+          </label>
+          <label class="field"><span>MiniMax 语音模型</span>
+            <select id="mmModel" data-setting="mmModel">
+              <option value="speech-2.8-turbo">speech-2.8-turbo（2 元/万字符，快）</option>
+              <option value="speech-2.8-hd">speech-2.8-hd（3.5 元/万字符，音质更好）</option>
+              <option value="speech-2.6-turbo">speech-2.6-turbo</option>
+              <option value="speech-2.6-hd">speech-2.6-hd</option>
+              <option value="speech-02-turbo">speech-02-turbo</option>
+              <option value="speech-02-hd">speech-02-hd</option>
+            </select>
+          </label>
+          <p class="hint">在 <a class="link" href="https://platform.minimax.cn/user-center/basic-information/interface-key" target="_blank" rel="noopener">MiniMax 开放平台</a> 创建 Key，并完成实名认证后才能复刻。快速复刻约 9.9 元/音色（首次用于合成时扣费），复刻音色若 7 天内未用于合成会被平台删除。参考音频须 10 秒~5 分钟（本应用最多截取 30 秒）。同一个 Key 还可用于 MiniMax 语音识别和大模型。</p>
+        </div>
+
+        <div data-provider-panel="stepfun" hidden>
+          <label class="field"><span>StepFun API Key</span>
+            <div class="key-row">
+              <input id="stepKey" data-setting="stepKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 StepFun API Key">
+              <button type="button" class="eye" data-eye="stepKey">显示</button>
+            </div>
+          </label>
+          <p class="hint">在 <a class="link" href="https://platform.stepfun.com/interface-key" target="_blank" rel="noopener">platform.stepfun.com/interface-key</a> 创建 Key。复刻音色 10 元/个（加入语音库时收费）；合成 stepaudio-3-tts 95 元/百万计费字符（汉字按 3 字符计，约 0.0003 元/字）；语音识别约 0.45 元/小时；同一个 Key 也能用于对话大模型（如 step-3.5-flash）。参考音频 5~10 秒，支持 mp3/wav。</p>
+        </div>
+
+        <div data-provider-panel="elevenlabs" hidden>
+          <label class="field"><span>ElevenLabs API Key</span>
+            <div class="key-row">
+              <input id="elKey" data-setting="elKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 ElevenLabs API Key">
+              <button type="button" class="eye" data-eye="elKey">显示</button>
+            </div>
+          </label>
+          <label class="field"><span>ElevenLabs 语音模型</span>
+            <select id="elModel" data-setting="elModel">
+              <option value="eleven_multilingual_v2">eleven_multilingual_v2（多语言，质量高）</option>
+              <option value="eleven_flash_v2_5">eleven_flash_v2_5（更快）</option>
+              <option value="eleven_turbo_v2_5">eleven_turbo_v2_5（均衡）</option>
+            </select>
+          </label>
+          <p class="hint">在 <a class="link" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">ElevenLabs</a> 创建 Key。即时声音克隆需要付费套餐（Starter 及以上）。该服务在境外，使用可能需要稳定的网络环境。</p>
+        </div>
+
+        <label class="field"><span>语速 <em class="em" id="speedVal">1×</em></span>
+          <input id="speedRange" data-setting="speed" type="range" min="0.6" max="1.6" step="0.05" value="1">
+        </label>
+        <div class="row between">
+          <button type="button" class="btn ghost small" id="testVoiceBtn">测试合成</button>
+          <span class="mini status-line" id="testVoiceStatus"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>对话大模型</h2>
+            <p class="sub">决定“说什么”，支持任意 OpenAI 兼容接口</p>
+          </div>
+        </div>
+        <div class="chips" id="llmPresets">
+          <button type="button" class="chip" data-llm="deepseek">DeepSeek</button>
+          <button type="button" class="chip" data-llm="siliconflow">硅基流动</button>
+          <button type="button" class="chip" data-llm="minimax">MiniMax</button>
+          <button type="button" class="chip" data-llm="stepfun">StepFun</button>
+        </div>
+        <label class="field"><span>Base URL</span>
+          <input id="llmBase" data-setting="llmBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.deepseek.com">
+        </label>
+        <label class="field"><span>API Key</span>
+          <div class="key-row">
+            <input id="llmKey" data-setting="llmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+            <button type="button" class="eye" data-eye="llmKey">显示</button>
+          </div>
+        </label>
+        <label class="field"><span>模型</span>
+          <input id="llmModel" data-setting="llmModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="deepseek-chat">
+        </label>
+        <p class="hint">默认 DeepSeek（便宜、中文好）。如果 Base URL 是硅基流动、MiniMax 或 StepFun 的地址，API Key 留空时会自动沿用上方「语音服务」里同一家的 Key。也可以填写任何兼容 OpenAI 的地址（需要允许浏览器跨域访问）。</p>
+        <div class="row between">
+          <button type="button" class="btn ghost small" id="testLlmBtn">测试连接</button>
+          <span class="mini status-line" id="testLlmStatus"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>语音识别</h2>
+            <p class="sub">把你说的转成文字，语音输入和通话需要</p>
+          </div>
+        </div>
+        <label class="field"><span>识别方式</span>
+          <select id="sttMode" data-setting="sttMode">
+            <option value="api">API 语音识别（推荐，支持通话）</option>
+            <option value="browser">浏览器语音识别（仅文字聊天）</option>
+          </select>
+        </label>
+        <div id="sttApiFields">
+          <div class="chips" id="sttPresets">
+            <button type="button" class="chip" data-stt="siliconflow">硅基流动 SenseVoice</button>
+            <button type="button" class="chip" data-stt="minimax">MiniMax ASR</button>
+            <button type="button" class="chip" data-stt="stepfun">StepFun ASR</button>
+          </div>
+          <label class="field"><span>Base URL</span>
+            <input id="sttBase" data-setting="sttBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.siliconflow.cn/v1">
+          </label>
+          <label class="field"><span>API Key</span>
+            <div class="key-row">
+              <input id="sttKey" data-setting="sttKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空时沿用同家语音服务 Key">
+              <button type="button" class="eye" data-eye="sttKey">显示</button>
+            </div>
+          </label>
+          <label class="field"><span>模型</span>
+            <input id="sttModel" data-setting="sttModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="FunAudioLLM/SenseVoiceSmall">
+          </label>
+        </div>
+        <p class="hint" id="sttHint"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>人设</h2>
+            <p class="sub">决定 AI 伙伴的名字、性格和说话风格</p>
+          </div>
+        </div>
+        <label class="field"><span>名字</span>
+          <input id="personaName" data-setting="personaName" maxlength="12" autocomplete="off" placeholder="小伴">
+        </label>
+        <label class="field"><span>人设描述</span>
+          <textarea id="personaDesc" data-setting="personaDesc" rows="3" autocomplete="off" placeholder="例如：性格温柔、说话简短、喜欢关心人。"></textarea>
+        </label>
+        <p class="hint">对话时会以这个名字和性格回复，声音由你在「声音」页选择的音色决定。为了让通话更自然，系统会提示大模型尽量说简短的句子、只输出可直接朗读的纯文本。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><div><h2>数据与隐私</h2></div></div>
+        <p class="hint">• 所有 API Key、音色记录、聊天记录都只保存在本机浏览器的 localStorage 中，不会发送给本应用之外的任何服务器。<br>• 克隆用的录音会直接上传到你选择的服务商（硅基流动 / MiniMax / StepFun / ElevenLabs）；聊天内容会发送给你配置的大模型服务商。<br>• 在公共设备上使用后，请及时清除 Key 和数据。</p>
+        <div class="row gap wrap">
+          <button type="button" class="btn ghost small" id="clearKeysBtn">清除所有 API Key</button>
+          <button type="button" class="btn danger small" id="resetAllBtn">清空全部本地数据</button>
+        </div>
+      </section>
+      <p class="footnote">声伴 VoiceMate · 纯本地静态网页，无后端服务器 · 请仅使用你本人或已获授权的声音</p>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="主导航">
+    <button type="button" class="tab active" data-tab="voices">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg>
+      <span>声音</span>
+    </button>
+    <button type="button" class="tab" data-tab="chat">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.8 8.8 0 0 1-3.8-.9L3 20l1.1-4.9A8.3 8.3 0 0 1 3 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 9 8.4z"/></svg>
+      <span>对话</span>
+    </button>
+    <button type="button" class="tab" data-tab="settings">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+</div>
+
+<!-- ======================= 通话浮层 ======================= -->
+<div id="callOverlay" class="call-overlay" hidden data-phase="idle" role="dialog" aria-modal="true" aria-label="语音通话">
+  <div class="call-top">
+    <div class="call-person">
+      <div class="call-avatar" id="callAvatar">伴</div>
+      <div>
+        <div class="call-name" id="callName">小伴</div>
+        <div class="call-sub" id="callVoiceName">音色：未选择</div>
+      </div>
+    </div>
+    <div class="call-timer" id="callTimer">0:00</div>
+  </div>
+  <div class="call-center">
+    <div class="orb" id="callOrb">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="orb-core" id="callOrbCore">伴</div>
+    </div>
+    <div class="call-status" id="callStatus">正在连接…</div>
+    <div class="call-captions">
+      <div class="cap user" id="capUser"></div>
+      <div class="cap ai" id="capAi"></div>
+      <div class="cap sys" id="capSys"></div>
+    </div>
+  </div>
+  <div class="call-controls">
+    <button type="button" class="call-btn done" id="callDoneBtn" hidden>我说完了</button>
+    <div class="call-row">
+      <button type="button" class="call-btn" id="callMuteBtn">暂停聆听</button>
+      <button type="button" class="call-btn end" id="callEndBtn">结束通话</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= 通用弹窗 ======================= -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">提示</h3>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="modalCancel">取消</button>
+      <button type="button" class="btn primary" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
