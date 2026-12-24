@@ -1,0 +1,71 @@
+/* 声伴 VoiceMate · 完整备份导出 / 导入（纯本地，不联网） */
+(function () {
+  'use strict';
+  if (window.Backup) return;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function stamp() { var d = new Date(); return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()); }
+  function filename() { return 'VoiceMate-backup-' + stamp() + '.json'; }
+  function fmtTime(iso) { try { var d = new Date(iso); if (isNaN(d.getTime())) return String(iso || ''); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); } catch (e) { return String(iso || ''); } }
+
+  async function exportNow() {
+    try {
+      var data = await VoiceDB.exportBackup();
+      var json = JSON.stringify(data, null, 2);
+      var name = filename();
+      var nativeRes = null;
+      try {
+        if (window.VoiceMateNative && typeof window.VoiceMateNative.saveBackup === 'function') {
+          nativeRes = window.VoiceMateNative.saveBackup(name, json);
+        }
+      } catch (e) { nativeRes = null; }
+      if (nativeRes && String(nativeRes).indexOf('OK:') === 0) {
+        var path = String(nativeRes).slice(3);
+        VoiceUI.toast('完整备份已保存到本机：' + path + '（不包含 API Key/Token）', 'ok');
+        return { ok: true, native: true, path: path, filename: name };
+      }
+      if (nativeRes && String(nativeRes).indexOf('ERROR:') === 0) {
+        VoiceUI.toast('导出失败：' + String(nativeRes).slice(6), 'error');
+        return { ok: false, error: String(nativeRes).slice(6) };
+      }
+      // 浏览器 / 网页回退：生成下载文件（纯本地）
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { a.remove(); URL.revokeObjectURL(url); } catch (e) {} }, 1200);
+      VoiceUI.toast('已生成本地备份文件：' + name + '（不包含 API Key/Token）', 'ok');
+      return { ok: true, native: false, filename: name };
+    } catch (err) {
+      VoiceUI.toast('导出失败：' + ((err && err.message) || err), 'error');
+      return { ok: false, error: (err && err.message) || String(err) };
+    }
+  }
+
+  async function importFile(file) {
+    if (!file) return { ok: false, error: '未选择备份文件' };
+    try {
+      var text = await file.text();
+      var obj = JSON.parse(text);
+      if (!obj || obj.app !== 'VoiceMate' || obj.backupVersion !== 1 || !obj.stores || !Array.isArray(obj.stores.persona)) {
+        throw new Error('备份文件格式无效或版本不受支持');
+      }
+      var st = obj.stores || {};
+      var counts = [];
+      var labels = { persona: '人物', life_entry: '时间表', memory_item: '记忆', voice_profile: '声音档案', chat_message: '聊天记录', recycle_snapshot: '回收站快照', deletion_log: '审计记录' };
+      Object.keys(labels).forEach(function (k) { if (Array.isArray(st[k]) && st[k].length) counts.push(labels[k] + ' ' + st[k].length); });
+      var msg = '备份导出时间：' + fmtTime(obj.exportedAt) + '\n内容：' + (counts.length ? counts.join(' · ') : '空备份') + '\n\n导入后会替换当前本机的全部数据；导入前会自动为当前数据创建一份可恢复快照（在回收站可恢复）。备份不包含 API Key/Token，本机当前已填写的 Key 会保留。';
+      var ok = await VoiceUI.confirm({ title: '导入完整备份并恢复？', message: msg, okText: '导入并恢复' });
+      if (!ok) return { ok: false, cancelled: true };
+      var res = await VoiceDB.importBackup(obj);
+      VoiceUI.toast('备份导入成功，正在重新加载…', 'ok');
+      setTimeout(function () { location.reload(); }, 800);
+      return { ok: true, result: res };
+    } catch (err) {
+      VoiceUI.toast('导入失败：' + ((err && err.message) || err), 'error');
+      return { ok: false, error: (err && err.message) || String(err) };
+    }
+  }
+
+  window.Backup = { exportNow: exportNow, importFile: importFile, filename: filename };
+})();

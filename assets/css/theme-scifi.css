@@ -229,3 +229,40 @@
 .me-ov-chip b { font-size: 12.5px; color: var(--text); font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
 .me-ov-chip.warn { border-color: rgba(255,176,32,.3); color: #ffd58a; }
 .me-ov-chip.warn b { color: #ffd58a; }
+
+/* ---------------- v2.2：可恢复回收站 / 备份 / 周期时间显示 ---------------- */
+.lm-hero-period { font-size: 15px; font-weight: 800; line-height: 1.4; color: #e8f2ff; letter-spacing: 0.2px; margin-top: 2px; }
+.lm-scifi .lm-hero-period { color: #dff7ff; text-shadow: 0 0 12px rgba(99, 230, 255, 0.25); }
+.lm-elapsed-num.lm-elapsed-period { font-size: 12.5px; font-weight: 700; line-height: 1.5; text-align: right; color: #8fe9ff; }
+.lm-scifi .lm-elapsed-num.lm-elapsed-period { color: #8fe9ff; }
+.lm-birth-days.lm-birth-period { font-size: 16px; font-weight: 800; line-height: 1.45; color: #e8f2ff; }
+.lm-scifi .lm-birth-days.lm-birth-period { color: #dff7ff; }
+.lm-detail-elapsed.lm-detail-period { font-size: 19px; font-weight: 800; line-height: 1.4; }
+.lm-detail-hero-sub.lm-detail-period { font-size: 14px; font-weight: 700; color: #e8f2ff; }
+.lm-scifi .lm-ring-center b.lm-ring-word,
+.lm-scifi .lm-detail-hero-center b.lm-ring-word {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: #bfe9ff;
+  font-family: inherit; text-shadow: none;
+}
+.lm-ring-center b.lm-ring-word, .lm-detail-hero-center b.lm-ring-word { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: #bfe9ff; }
+.lm-lunar-row { display: flex; gap: 8px; }
+.lm-lunar-row select { flex: 1; min-width: 0; }
+.lm-lunar-preview { color: #b8ecff; background: rgba(99, 230, 255, 0.06); border: 1px solid rgba(99, 230, 255, 0.18); padding: 8px 10px; border-radius: 10px; line-height: 1.65; }
+.lm-cal-seg { margin-top: 0; }
+
+.v2-recycle, .v2-backup { border: 1px solid var(--line); border-radius: 14px; padding: 10px 11px; display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.015); }
+.v2-recycle-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.v2-recycle-head h3, .v2-backup h3 { margin: 0; font-size: 13px; line-height: 1.4; }
+.v2-backup h3 { margin-bottom: 2px; }
+.v2-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: rgba(124,92,255,.22); color: #ddd5ff; font-size: 10px; vertical-align: middle; }
+.v2-limit { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+.v2-number { width: 60px; background: var(--input); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 6px; font-size: 12px; text-align: center; outline: none; }
+.v2-snap-list { display: flex; flex-direction: column; gap: 8px; }
+.v2-snapshot-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: rgba(255,255,255,0.025); display: flex; flex-direction: column; gap: 5px; }
+.v2-snap-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.v2-snap-head b { font-size: 11.5px; word-break: break-all; color: #e4dcff; }
+.v2-snap-scope { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: rgba(124,92,255,.14); color: #d5c8ff; border: 1px solid rgba(124,92,255,.22); }
+.v2-snap-summary { font-size: 12px; line-height: 1.55; color: var(--text); word-break: break-word; }
+.v2-snap-meta { font-size: 10.5px; color: var(--muted); line-height: 1.55; }
+.v2-snap-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.v2-recycle .hint, .v2-backup .hint { margin: 0; }

@@ -25,7 +25,7 @@
     });
   }
   function todayStr() { return TimeFmt.todayStr(); }
-  function fmtDate(s) { return TimeFmt.formatDate(s, state.fmt || 'ymd', todayStr()); }
+  function fmtDate(s) { return TimeFmt.formatYMD(s) || ''; }
   function toast(msg, kind) { VoiceUI.toast(msg, kind); }
   function uid(prefix) { return VoiceDB.uid(prefix || 'm_'); }
   function emitDataChanged(ownerId) {
@@ -35,7 +35,7 @@
   function parseYMD(s) { return TimeFmt.parseYMD(s); }
 
   async function reload() {
-    state.fmt = (await VoiceDB.getPreferences()).timeFormat || 'ymd';
+    state.fmt = 'ymd';
     state.self = await VoiceDB.getSelfPersona();
     state.selfId = state.self ? state.self.id : '';
     state.personas = await VoiceDB.listPersonas();
@@ -342,7 +342,7 @@
     if (sharedMineInOther) {
       ok = await VoiceUI.confirm({ title: '解除共同经历关联？', message: '记忆主档归属于「我」。解除后只从当前人物档案中移除关联，我的侧记录仍保留，不自动生成备注。', okText: '解除关联' });
     } else {
-      ok = await VoiceUI.confirm({ title: '删除这条记忆？', message: '将物理删除这条记忆及它的关联，无法恢复。', okText: '删除' });
+      ok = await VoiceUI.confirm({ title: '删除这条记忆？', message: '将创建可恢复快照并移入回收站，可在设置→数据与删除→回收站恢复；只有彻底删除快照后才物理抹除。', okText: '移入回收站' });
     }
     if (!ok) return;
     try {
@@ -360,7 +360,7 @@
       render();
       emitDataChanged(delOwner);
       if (ui.mode === 'owner') emitDataChanged(state.selfId);
-      toast('已删除', 'ok');
+      toast('已移入回收站，可恢复', 'ok');
     } catch (err) {
       toast('删除失败：' + ((err && err.message) || err), 'error');
     }
@@ -380,14 +380,14 @@
     }
   }
   async function rejectPending(id) {
-    var ok = await VoiceUI.confirm({ title: '拒绝这条候选？', message: '将从待确认队列物理删除，不会写入记忆。', okText: '拒绝' });
+    var ok = await VoiceUI.confirm({ title: '拒绝这条候选？', message: '将把候选移入回收站（可恢复），不会写入记忆。', okText: '拒绝' });
     if (!ok) return;
     try {
       var cur = (state.pending || []).filter(function (x) { return x.id === id; })[0];
       await VoiceDB.deleteExtractionPending(id);
       await reload(); render();
       emitDataChanged(cur ? (cur.owner_persona_id || null) : undefined);
-      toast('已拒绝并删除候选', 'ok');
+      toast('已移入回收站', 'ok');
     } catch (err) { toast('删除失败：' + ((err && err.message) || err), 'error'); }
   }
 

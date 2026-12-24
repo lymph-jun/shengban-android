@@ -438,7 +438,7 @@
   }
   async function deleteProfile(id) {
     var p = (ui.profiles || []).filter(function (x) { return x.id === id; })[0]; if (!p) return;
-    var ok = await VoiceUI.confirm({ title: '删除声音档案？', message: '将物理删除「' + (p.name || '声音') + '」的声音档案及绑定（不会删除服务商平台上的音色）；删除后对话/通话会降级使用默认音色或文字。', okText: '删除' });
+    var ok = await VoiceUI.confirm({ title: '删除声音档案？', message: '将先为「' + (p.name || '声音') + '」创建可恢复快照并移入回收站（可在设置→数据与删除→回收站恢复），再移除绑定；不会删除服务商平台上的音色；只有彻底删除快照后才物理抹除。', okText: '移入回收站' });
     if (!ok) return;
     try {
       await VoiceDB.deleteVoiceProfile(id);
@@ -446,7 +446,7 @@
       var bindings = Object.assign({}, prefs.personaVoiceBindings || {});
       if (bindings[ui.personaId] === id) { delete bindings[ui.personaId]; await VoiceDB.setPreferences({ personaVoiceBindings: bindings, selfVoiceProfileId: ui.scope === 'self' ? null : prefs.selfVoiceProfileId }); }
       await refreshList(); render(); notifyChanged();
-      toast('已删除声音档案', 'ok');
+      toast('已移入回收站，可恢复', 'ok');
     } catch (err) { toast('删除失败：' + ((err && err.message) || err), 'error'); }
   }
 

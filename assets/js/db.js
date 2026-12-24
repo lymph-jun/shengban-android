@@ -95,6 +95,12 @@
           s.createIndex('target_persona_id', 'target_persona_id', { unique: false });
           s.createIndex('ts', 'ts', { unique: false });
         }
+        s = mk('recycle_snapshot', 'id');
+        if (s) {
+          s.createIndex('deleted_at', 'deleted_at', { unique: false });
+          s.createIndex('scope', 'scope', { unique: false });
+          s.createIndex('batch_id', 'batch_id', { unique: false });
+        }
       };
       req.onsuccess = function () { resolve(req.result); };
       req.onerror = function () { dbPromise = null; reject(req.error || new Error('无法打开本地数据库')); };
@@ -305,6 +311,14 @@
     if (type === 'countdown' && !target) throw new Error('请选择有效的目标日期');
     if (type !== 'countdown' && !occurred) throw new Error(type === 'elapsed' ? '请选择有效的起点日期' : '请选择有效的发生日期');
     if (!e.owner_persona_id) throw new Error('缺少归属人物');
+    var calendarType = (type === 'countdown' && e.calendar_type === 'lunar') ? 'lunar' : 'solar';
+    var lunarMonth = null, lunarDay = null, lunarLeap = 0;
+    if (calendarType === 'lunar') {
+      lunarMonth = parseInt(e.lunar_month, 10); lunarDay = parseInt(e.lunar_day, 10);
+      if (!(lunarMonth >= 1 && lunarMonth <= 12)) throw new Error('请选择有效的农历月份');
+      if (!(lunarDay >= 1 && lunarDay <= 30)) throw new Error('请选择有效的农历日期');
+      lunarLeap = e.lunar_is_leap ? 1 : 0;
+    }
     return {
       id: typeof e.id === 'string' && e.id ? e.id : uid('l_'),
       user_id: userId,
@@ -314,6 +328,10 @@
       content: String(e.content == null ? '' : e.content).slice(0, 4000),
       occurred_at: occurred,
       target_date: target,
+      calendar_type: calendarType,
+      lunar_month: lunarMonth,
+      lunar_day: lunarDay,
+      lunar_is_leap: lunarLeap,
       repeat_yearly: type === 'elapsed' ? 0 : (e.repeat_yearly ? 1 : 0),
       media_urls: JSON.stringify(cleanMedia(e.media_urls)),
       emotion: String(e.emotion == null ? '' : e.emotion).trim().slice(0, 16),
@@ -1012,6 +1030,683 @@
     return out;
   }
 
+
+  /* ================================================================
+   * v2.2：可恢复软删除 / 回收站快照 / 完整备份（纯本地）
+   * user-facing 删除先写入 recycle_snapshot 再移除活跃数据；
+   * 只有 permanentlyDeleteSnapshot / 自动裁剪才物理抹除快照。
+   * ================================================================ */
+  var VM_BUSINESS_STORES = ['persona', 'persona_profile', 'life_entry', 'memory_item', 'entry_persona_link', 'voice_profile', 'injection_log', 'extraction_pending', 'chat_message'];
+  var VM_ALL_STORES = VM_BUSINESS_STORES.concat(['deletion_log', 'meta', 'recycle_snapshot']);
+  var VM_LOCAL_KEYS_ALL = Array.from(new Set([
+    C.BASE_KEY, C.LEGACY_LIFE_KEY, C.LEGACY_MEMORY_KEY,
+    'voicemate_v1', 'voicemate_mock_v3', 'voicemate_life_v1', 'voicemate_life_mock_v1',
+    'voicemate_memory_v1', 'voicemate_memory_mock_v1',
+    'voicemate_v1_backup_v2', 'voicemate_life_v1_backup_v2', 'voicemate_memory_v1_backup_v2'
+  ].filter(Boolean)));
+  var VM_LOCAL_KEYS_SELF = Array.from(new Set([
+    C.BASE_KEY, C.LEGACY_LIFE_KEY, C.LEGACY_LIFE_KEY ? C.LEGACY_LIFE_KEY + '_backup_v2' : '',
+    'voicemate_life_v1', 'voicemate_life_mock_v1'
+  ].filter(Boolean)));
+  var VM_LOCAL_KEYS_OTHER = Array.from(new Set([
+    C.LEGACY_MEMORY_KEY, C.LEGACY_MEMORY_KEY ? C.LEGACY_MEMORY_KEY + '_backup_v2' : '',
+    'voicemate_memory_v1', 'voicemate_memory_mock_v1'
+  ].filter(Boolean)));
+  var VM_BACKUP_KEY_FIELDS = ['sfKey', 'mmKey', 'stepKey', 'elKey', 'llmKey', 'sttKey'];
+
+  function vmReadLS(k) { try { return (typeof window !== 'undefined' && window.localStorage) ? window.localStorage.getItem(k) : null; } catch (e) { return null; } }
+  function vmWriteLS(k, v) {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      if (v === null || v === undefined) window.localStorage.removeItem(k);
+      else window.localStorage.setItem(k, v);
+    } catch (e) {}
+  }
+  function vmCaptureLS(keys) { var o = {}; (keys || []).forEach(function (k) { var v = vmReadLS(k); if (v !== null && v !== undefined) o[k] = v; }); return o; }
+  async function vmGetPrefsTx(tx) {
+    var r = await tGet(tx, 'meta', 'preferences');
+    return (r && r.value && typeof r.value === 'object') ? r.value : {};
+  }
+  function vmDedupe(rows, key) {
+    var seen = {}, out = [];
+    (rows || []).forEach(function (r) {
+      if (!r) return;
+      var k = r[key];
+      if (k === undefined || k === null) k = JSON.stringify(r);
+      if (seen[k]) return;
+      seen[k] = 1; out.push(r);
+    });
+    return out;
+  }
+  function vmStoreMap(storesData) {
+    var out = {};
+    VM_BUSINESS_STORES.forEach(function (store) {
+      if (storesData && storesData[store] && storesData[store].length) {
+        out[store] = vmDedupe(storesData[store], store === 'persona_profile' ? 'persona_id' : 'id');
+      }
+    });
+    return out;
+  }
+  function vmCountsOf(storesData) {
+    var counts = {}, total = 0;
+    VM_BUSINESS_STORES.forEach(function (store) {
+      var n = (storesData && storesData[store]) ? storesData[store].length : 0;
+      if (n) { counts[store] = n; total += n; }
+    });
+    return { counts: counts, totalRecords: total };
+  }
+  function vmMakeSnapshot(scope, targetId, storesData, prefs, localMap, summary, now, userId) {
+    var ci = vmCountsOf(storesData);
+    return {
+      id: uid('snap_'), batch_id: uid('b_'), user_id: userId, scope: scope, target_id: targetId || null,
+      deleted_at: now,
+      summary: Object.assign({ label: '数据删除', counts: ci.counts, totalRecords: ci.totalRecords }, summary || {}),
+      data: { stores: vmStoreMap(storesData), preferences: prefs || null, localStorage: localMap || {} },
+      last_restored_at: null, restored_count: 0
+    };
+  }
+  async function vmPruneSnapshots(tx, userId, now) {
+    var prefs = await vmGetPrefsTx(tx);
+    var limit = parseInt(prefs.recycleLimit, 10);
+    if (!(limit >= 1)) limit = 10;
+    if (limit > 100) limit = 100;
+    var snaps = await tGetAll(tx, 'recycle_snapshot');
+    snaps.sort(function (a, b) {
+      return String(b.deleted_at || '').localeCompare(String(a.deleted_at || '')) || String(b.id).localeCompare(String(a.id));
+    });
+    var excess = snaps.slice(limit);
+    for (var i = 0; i < excess.length; i++) {
+      await tDel(tx, 'recycle_snapshot', excess[i].id);
+      await tPut(tx, 'deletion_log', {
+        id: uid('d_'), user_id: userId, scope: 'permanent_delete', target_id: excess[i].id,
+        deleted_at: now, mode: 'auto_prune', reason: '超过回收站保留批次数', batch_id: excess[i].batch_id,
+        snapshot_scope: excess[i].scope, summary: excess[i].summary || null
+      });
+    }
+    return excess.length;
+  }
+  async function vmWriteSnapshot(tx, snap, userId, now) {
+    await tPut(tx, 'recycle_snapshot', snap);
+    await vmPruneSnapshots(tx, userId, now);
+    return snap;
+  }
+  function vmLogSoft(tx, userId, scope, targetId, now, snap, extra) {
+    var rec = {
+      id: uid('d_'), user_id: userId, scope: scope, target_id: targetId || null, deleted_at: now,
+      mode: 'soft', snapshot_id: snap ? snap.id : null, batch_id: snap ? snap.batch_id : null
+    };
+    if (extra && typeof extra === 'object') Object.assign(rec, extra);
+    return tPut(tx, 'deletion_log', rec);
+  }
+  function vmSanitizeSnapshotForBackup(snap) {
+    var copy = JSON.parse(JSON.stringify(snap));
+    var ls = copy && copy.data && copy.data.localStorage;
+    if (ls) {
+      Object.keys(ls).forEach(function (k) {
+        if (typeof ls[k] === 'string') {
+          try {
+            var b = JSON.parse(ls[k]);
+            if (b && typeof b === 'object' && b.settings && typeof b.settings === 'object') {
+              VM_BACKUP_KEY_FIELDS.forEach(function (kf) { b.settings[kf] = ''; });
+              ls[k] = JSON.stringify(b);
+            }
+          } catch (e) {}
+        }
+      });
+    }
+    return copy;
+  }
+  function vmMergeBaseForRestore(raw) {
+    try {
+      var snap = JSON.parse(raw);
+      if (!snap || typeof snap !== 'object' || !snap.settings || typeof snap.settings !== 'object') return raw;
+      var cur = null; try { cur = JSON.parse(vmReadLS(C.BASE_KEY) || 'null'); } catch (e) { cur = null; }
+      if (cur && cur.settings && typeof cur.settings === 'object') {
+        VM_BACKUP_KEY_FIELDS.forEach(function (k) {
+          if ((snap.settings[k] === undefined || snap.settings[k] === null || snap.settings[k] === '') && cur.settings[k]) snap.settings[k] = cur.settings[k];
+        });
+      }
+      return JSON.stringify(snap);
+    } catch (e) { return raw; }
+  }
+  function vmBuildLocalOps(snap) {
+    var scope = snap.scope, map = (snap.data && snap.data.localStorage) || {}, ops = [];
+    function push(k, v) { ops.push({ key: k, value: v }); }
+    if (scope === 'all' || scope === 'pre_import') {
+      VM_LOCAL_KEYS_ALL.forEach(function (k) { push(k, null); });
+      Object.keys(map).forEach(function (k) { push(k, k === C.BASE_KEY ? vmMergeBaseForRestore(map[k]) : map[k]); });
+    } else if (scope === 'self_data') {
+      var snapBase = null;
+      try { snapBase = map[C.BASE_KEY] ? JSON.parse(map[C.BASE_KEY]) : null; } catch (e) {}
+      if (snapBase) {
+        var cur = null; try { cur = JSON.parse(vmReadLS(C.BASE_KEY) || 'null'); } catch (e) {}
+        if (!cur || typeof cur !== 'object') cur = {};
+        cur.voices = Array.isArray(snapBase.voices) ? snapBase.voices : [];
+        cur.currentVoiceId = snapBase.currentVoiceId || null;
+        push(C.BASE_KEY, JSON.stringify(cur));
+      }
+      VM_LOCAL_KEYS_SELF.forEach(function (k) {
+        if (k === C.BASE_KEY) return;
+        push(k, Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null);
+      });
+    } else if (scope === 'other_data') {
+      VM_LOCAL_KEYS_OTHER.forEach(function (k) {
+        push(k, Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null);
+      });
+    }
+    return ops;
+  }
+  function vmApplyLocalOps(ops) { (ops || []).forEach(function (o) { vmWriteLS(o.key, o.value); }); }
+
+  /* ---------- 单条记录软删除 ---------- */
+  async function deleteLifeEntryV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var rec = await tGet(tx, 'life_entry', id);
+      if (!rec) return false;
+      var links = await tGetIdx(tx, 'entry_persona_link', 'target', ['life_entry', id]);
+      var children = await tGetIdx(tx, 'life_entry', 'converted_from', id);
+      var childrenSnapshot = (children || []).map(function (c) { return Object.assign({}, c); });
+      var storesData = { life_entry: [rec].concat(childrenSnapshot), entry_persona_link: (links || []).map(function (l) { return Object.assign({}, l); }) };
+      var prefs = await vmGetPrefsTx(tx);
+      for (var i = 0; i < (links || []).length; i++) await tDel(tx, 'entry_persona_link', links[i].id);
+      for (var j = 0; j < (children || []).length; j++) {
+        children[j].converted_from = null; children[j].updated_at = now;
+        await tPut(tx, 'life_entry', children[j]);
+      }
+      await tDel(tx, 'life_entry', id);
+      var snap = vmMakeSnapshot('life_entry', id, storesData, prefs, {}, { label: '删除时间表记录', title: rec.title || '' }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'life_entry', id, now, snap);
+      return snap;
+    });
+  }
+  async function clearLifeEntriesForPersonaV2(personaId) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var owned = await tGetIdx(tx, 'life_entry', 'owner_persona_id', personaId);
+      owned = owned || [];
+      if (!owned.length) {
+        await tPut(tx, 'deletion_log', { id: uid('d_'), user_id: userId, scope: 'life_entry', target_id: personaId, deleted_at: now, mode: 'soft', snapshot_id: null, batch_id: null, empty: true });
+        return 0;
+      }
+      var ownedIds = {}; owned.forEach(function (e) { ownedIds[e.id] = 1; });
+      var allLinks = await tGetAll(tx, 'entry_persona_link');
+      var links = allLinks.filter(function (l) { return l.target_type === 'life_entry' && ownedIds[l.target_id]; });
+      var storesData = { life_entry: owned, entry_persona_link: links };
+      var prefs = await vmGetPrefsTx(tx);
+      for (var j = 0; j < links.length; j++) await tDel(tx, 'entry_persona_link', links[j].id);
+      for (var i = 0; i < owned.length; i++) await tDel(tx, 'life_entry', owned[i].id);
+      var snap = vmMakeSnapshot('life_entry', personaId, storesData, prefs, {}, { label: '清空时间表', clearTimeline: true }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'life_entry', personaId, now, snap, { clearTimeline: true });
+      return owned.length;
+    });
+  }
+  async function deleteMemoryItemV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var rec = await tGet(tx, 'memory_item', id);
+      if (!rec) return false;
+      var links = await tGetIdx(tx, 'entry_persona_link', 'target', ['memory_item', id]);
+      var storesData = { memory_item: [rec], entry_persona_link: links || [] };
+      var prefs = await vmGetPrefsTx(tx);
+      for (var i = 0; i < (links || []).length; i++) await tDel(tx, 'entry_persona_link', links[i].id);
+      await tDel(tx, 'memory_item', id);
+      var snap = vmMakeSnapshot('memory_item', id, storesData, prefs, {}, { label: '删除记忆', preview: String(rec.content || '').slice(0, 40) }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'memory_item', id, now, snap);
+      return snap;
+    });
+  }
+  async function deleteVoiceProfileV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var cur = await tGet(tx, 'voice_profile', id);
+      if (!cur) return false;
+      var prefs = await vmGetPrefsTx(tx);
+      await tDel(tx, 'voice_profile', id);
+      var snap = vmMakeSnapshot('voice_profile', id, { voice_profile: [cur] }, prefs, {}, { label: '删除声音档案', name: cur.name || '' }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'voice_profile', id, now, snap);
+      return snap;
+    });
+  }
+  async function deleteExtractionPendingV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var r = await tGet(tx, 'extraction_pending', id);
+      if (!r) return false;
+      var prefs = await vmGetPrefsTx(tx);
+      await tDel(tx, 'extraction_pending', id);
+      var snap = vmMakeSnapshot('pending_item', id, { extraction_pending: [r] }, prefs, {}, { label: '拒绝抽取候选', preview: String(r.content || '').slice(0, 40) }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'pending_item', id, now, snap);
+      return true;
+    });
+  }
+
+  async function deletePersonaCascadeV2(personaId, opts) {
+    opts = opts || {};
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var p = await tGet(tx, 'persona', personaId);
+      if (!p) throw new Error('人物不存在');
+      if (p.kind === 'self') throw new Error('不能删除我的分身');
+      var allLife = await tGetAll(tx, 'life_entry');
+      var allMem = await tGetAll(tx, 'memory_item');
+      var allLinks = await tGetAll(tx, 'entry_persona_link');
+      var allPersonas = await tGetAll(tx, 'persona');
+      var lifeMap = {}, memMap = {}, linkMap = {}, voiceMap = {}, pendingMap = {}, chatMap = {}, injMap = {}, profileMap = {};
+      allLife.forEach(function (r) { lifeMap[r.id] = r; });
+      allMem.forEach(function (r) { memMap[r.id] = r; });
+      var prof = await tGet(tx, 'persona_profile', p.id);
+      if (prof) profileMap[p.id] = prof;
+      var ownedLife = allLife.filter(function (r) { return r.owner_persona_id === p.id; });
+      var ownedMem = allMem.filter(function (r) { return r.owner_persona_id === p.id; });
+      var ownedLifeIds = {}, ownedMemIds = {};
+      ownedLife.forEach(function (r) { ownedLifeIds[r.id] = 1; lifeMap[r.id] = r; });
+      ownedMem.forEach(function (r) { ownedMemIds[r.id] = 1; memMap[r.id] = r; });
+      (await tGetIdx(tx, 'voice_profile', 'persona_id', p.id) || []).forEach(function (v) { voiceMap[v.id] = v; });
+      (await tGetIdx(tx, 'extraction_pending', 'owner_persona_id', p.id) || []).forEach(function (v) { pendingMap[v.id] = v; });
+      (await tGetIdx(tx, 'chat_message', 'target_persona_id', p.id) || []).forEach(function (v) { chatMap[v.id] = v; });
+      (await tGetIdx(tx, 'injection_log', 'persona_id', p.id) || []).forEach(function (v) { injMap[v.id] = v; });
+      allLinks.forEach(function (l) {
+        if (l.persona_id === p.id || (l.target_type === 'life_entry' && ownedLifeIds[l.target_id]) || (l.target_type === 'memory_item' && ownedMemIds[l.target_id])) {
+          linkMap[l.id] = l;
+        }
+        if (l.persona_id === p.id && l.role === 'participant') {
+          if (l.target_type === 'life_entry' && !lifeMap[l.target_id]) {
+            var lr = allLife.filter(function (x) { return x.id === l.target_id; })[0]; if (lr) lifeMap[lr.id] = lr;
+          }
+          if (l.target_type === 'memory_item' && !memMap[l.target_id]) {
+            var mr = allMem.filter(function (x) { return x.id === l.target_id; })[0]; if (mr) memMap[mr.id] = mr;
+          }
+          if (opts.deleteShared) {
+            allLinks.forEach(function (l2) { if (l2.target_type === l.target_type && l2.target_id === l.target_id) linkMap[l2.id] = l2; });
+          }
+        }
+      });
+      var storesData = {
+        persona: allPersonas.filter(function (p2) { return p2.id === p.id; }),
+        persona_profile: Object.keys(profileMap).map(function (k) { return profileMap[k]; }),
+        life_entry: Object.keys(lifeMap).map(function (k) { return lifeMap[k]; }),
+        memory_item: Object.keys(memMap).map(function (k) { return memMap[k]; }),
+        entry_persona_link: Object.keys(linkMap).map(function (k) { return linkMap[k]; }),
+        voice_profile: Object.keys(voiceMap).map(function (k) { return voiceMap[k]; }),
+        extraction_pending: Object.keys(pendingMap).map(function (k) { return pendingMap[k]; }),
+        chat_message: Object.keys(chatMap).map(function (k) { return chatMap[k]; }),
+        injection_log: Object.keys(injMap).map(function (k) { return injMap[k]; })
+      };
+      var prefs = await vmGetPrefsTx(tx);
+      var summary = await deletePersonaCore(tx, p, { deleteShared: !!opts.deleteShared, writeLog: false }, userId, now, {});
+      var snap = vmMakeSnapshot('persona', p.id, storesData, prefs, {}, { label: '删除人物（级联）', targetName: p.display_name || '', deleteShared: !!opts.deleteShared }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'persona', p.id, now, snap, { deleteShared: !!opts.deleteShared });
+      summary.snapshotId = snap.id; summary.batchId = snap.batch_id;
+      return summary;
+    });
+  }
+
+  async function clearMyDataV2() {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var self = (await tGetAll(tx, 'persona')).filter(function (p) { return p.kind === 'self'; })[0];
+      if (!self) return { deleted: false };
+      var ownedLife = (await tGetIdx(tx, 'life_entry', 'owner_persona_id', self.id)) || [];
+      var ownedMem = (await tGetIdx(tx, 'memory_item', 'owner_persona_id', self.id)) || [];
+      var lifeIds = {}, memIds = {};
+      ownedLife.forEach(function (e) { lifeIds[e.id] = 1; });
+      ownedMem.forEach(function (m) { memIds[m.id] = 1; });
+      var allLinks = await tGetAll(tx, 'entry_persona_link');
+      var links = allLinks.filter(function (l) {
+        return (l.target_type === 'life_entry' && lifeIds[l.target_id]) || (l.target_type === 'memory_item' && memIds[l.target_id]);
+      });
+      var voices = (await tGetIdx(tx, 'voice_profile', 'persona_id', self.id)) || [];
+      var pending = (await tGetIdx(tx, 'extraction_pending', 'owner_persona_id', self.id)) || [];
+      var inj = (await tGetIdx(tx, 'injection_log', 'persona_id', self.id)) || [];
+      var prof = await tGet(tx, 'persona_profile', self.id);
+      var prefs = await vmGetPrefsTx(tx);
+      var localMap = vmCaptureLS(VM_LOCAL_KEYS_SELF);
+      var storesData = {
+        life_entry: ownedLife, memory_item: ownedMem, entry_persona_link: links,
+        voice_profile: voices, extraction_pending: pending, injection_log: inj
+      };
+      if (prof) storesData.persona_profile = [Object.assign({}, prof)];
+      for (var i = 0; i < links.length; i++) await tDel(tx, 'entry_persona_link', links[i].id);
+      for (var j = 0; j < ownedLife.length; j++) await tDel(tx, 'life_entry', ownedLife[j].id);
+      for (var k = 0; k < ownedMem.length; k++) await tDel(tx, 'memory_item', ownedMem[k].id);
+      for (var v = 0; v < voices.length; v++) await tDel(tx, 'voice_profile', voices[v].id);
+      for (var q = 0; q < pending.length; q++) await tDel(tx, 'extraction_pending', pending[q].id);
+      for (var n = 0; n < inj.length; n++) await tDel(tx, 'injection_log', inj[n].id);
+      if (prof) {
+        prof.style_notes = ''; prof.catchphrases = ''; prof.values_notes = ''; prof.birth_date = null; prof.updated_at = now;
+        await tPut(tx, 'persona_profile', prof);
+      }
+      var snap = vmMakeSnapshot('self_data', self.id, storesData, prefs, localMap, { label: '清空我的数据' }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'self_data', self.id, now, snap);
+      return { lifeDeleted: ownedLife.length, memoryDeleted: ownedMem.length, voiceDeleted: voices.length, snapshotId: snap.id, batchId: snap.batch_id };
+    });
+  }
+
+  async function clearOthersDataV2() {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var all = await tGetAll(tx, 'persona');
+      var self = all.filter(function (p) { return p.kind === 'self'; })[0];
+      var others = all.filter(function (p) { return p.kind !== 'self'; });
+      var otherIds = {};
+      others.forEach(function (p) { otherIds[p.id] = 1; });
+      var allLife = await tGetAll(tx, 'life_entry');
+      var allMem = await tGetAll(tx, 'memory_item');
+      var allLinks = await tGetAll(tx, 'entry_persona_link');
+      var allProfiles = await tGetAll(tx, 'persona_profile');
+      var allVoice = await tGetAll(tx, 'voice_profile');
+      var allPending = await tGetAll(tx, 'extraction_pending');
+      var allChat = await tGetAll(tx, 'chat_message');
+      var allInj = await tGetAll(tx, 'injection_log');
+      var otherOwnedLife = {}, otherOwnedMem = {}, unassigned = {}, sharedMainLife = {}, sharedMainMem = {};
+      allLife.forEach(function (r) { if (otherIds[r.owner_persona_id]) otherOwnedLife[r.id] = 1; });
+      allMem.forEach(function (r) {
+        if (otherIds[r.owner_persona_id]) otherOwnedMem[r.id] = 1;
+        if (!r.owner_persona_id) unassigned[r.id] = 1;
+      });
+      allLinks.forEach(function (l) {
+        if (l.role === 'participant' && otherIds[l.persona_id]) {
+          if (l.target_type === 'life_entry') sharedMainLife[l.target_id] = 1;
+          if (l.target_type === 'memory_item') sharedMainMem[l.target_id] = 1;
+        }
+      });
+      var captures = {
+        persona: all.filter(function (p) { return otherIds[p.id]; }),
+        persona_profile: allProfiles.filter(function (p) { return otherIds[p.persona_id]; }),
+        life_entry: allLife.filter(function (r) { return otherOwnedLife[r.id] || sharedMainLife[r.id]; }),
+        memory_item: allMem.filter(function (r) { return otherOwnedMem[r.id] || unassigned[r.id] || sharedMainMem[r.id]; }),
+        entry_persona_link: allLinks.filter(function (l) {
+          if (otherIds[l.persona_id]) return true;
+          if (l.target_type === 'life_entry' && otherOwnedLife[l.target_id]) return true;
+          if (l.target_type === 'memory_item' && (otherOwnedMem[l.target_id] || unassigned[l.target_id])) return true;
+          return false;
+        }),
+        voice_profile: allVoice.filter(function (v) { return otherIds[v.persona_id]; }),
+        extraction_pending: allPending.filter(function (r) { return !r.owner_persona_id || otherIds[r.owner_persona_id] || (self && r.owner_persona_id !== self.id); }),
+        chat_message: allChat.filter(function (r) { return !self || r.target_persona_id !== self.id; }),
+        injection_log: allInj.filter(function (r) { return !self || r.persona_id !== self.id; })
+      };
+      var prefs = await vmGetPrefsTx(tx);
+      var localMap = vmCaptureLS(VM_LOCAL_KEYS_OTHER);
+      var summary = { personas: 0, life: 0, memory: 0, voice: 0 };
+      for (var i = 0; i < others.length; i++) {
+        var s = await deletePersonaCore(tx, others[i], { deleteShared: false, writeLog: false }, userId, now, {});
+        summary.personas++;
+        summary.life += s.lifeDeleted || 0;
+        summary.memory += s.memoryDeleted || 0;
+        summary.voice += s.voiceDeleted || 0;
+      }
+      var allMemNow = await tGetAll(tx, 'memory_item');
+      var unassignedNow = allMemNow.filter(function (m) { return !m.owner_persona_id; });
+      for (var j = 0; j < unassignedNow.length; j++) {
+        var lk = await tGetIdx(tx, 'entry_persona_link', 'target', ['memory_item', unassignedNow[j].id]) || [];
+        for (var z = 0; z < lk.length; z++) await tDel(tx, 'entry_persona_link', lk[z].id);
+        await tDel(tx, 'memory_item', unassignedNow[j].id);
+      }
+      var pendingNow = await tGetAll(tx, 'extraction_pending');
+      for (var p = 0; p < pendingNow.length; p++) {
+        if (!pendingNow[p].owner_persona_id || (self && pendingNow[p].owner_persona_id !== self.id)) await tDel(tx, 'extraction_pending', pendingNow[p].id);
+      }
+      var injNow = await tGetAll(tx, 'injection_log');
+      for (var x = 0; x < injNow.length; x++) if (!self || injNow[x].persona_id !== self.id) await tDel(tx, 'injection_log', injNow[x].id);
+      var chatNow = await tGetAll(tx, 'chat_message');
+      for (var c = 0; c < chatNow.length; c++) if (!self || chatNow[c].target_persona_id !== self.id) await tDel(tx, 'chat_message', chatNow[c].id);
+      var prefRec = await tGet(tx, 'meta', 'preferences');
+      if (prefRec && prefRec.value) {
+        if (self && prefRec.value.activePersonaId && prefRec.value.activePersonaId !== self.id) prefRec.value.activePersonaId = self.id;
+        if (prefRec.value.personaVoiceBindings && typeof prefRec.value.personaVoiceBindings === 'object' && self) {
+          var keepBind = {};
+          if (prefRec.value.personaVoiceBindings[self.id]) keepBind[self.id] = prefRec.value.personaVoiceBindings[self.id];
+          prefRec.value.personaVoiceBindings = keepBind;
+        }
+        await tPut(tx, 'meta', prefRec);
+      }
+      var snap = vmMakeSnapshot('other_data', null, captures, prefs, localMap, { label: '清空别人数据' }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'other_data', null, now, snap);
+      summary.unassignedDeleted = unassignedNow.length;
+      summary.snapshotId = snap.id; summary.batchId = snap.batch_id;
+      return summary;
+    });
+  }
+
+  async function clearAllDataV2() {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var storesData = {};
+      for (var i = 0; i < VM_BUSINESS_STORES.length; i++) storesData[VM_BUSINESS_STORES[i]] = (await tGetAll(tx, VM_BUSINESS_STORES[i])) || [];
+      var prefs = await vmGetPrefsTx(tx);
+      var localMap = vmCaptureLS(VM_LOCAL_KEYS_ALL);
+      var snap = vmMakeSnapshot('all', null, storesData, prefs, localMap, { label: '清空全部数据' }, now, userId);
+      for (var s = 0; s < VM_BUSINESS_STORES.length; s++) {
+        var store = VM_BUSINESS_STORES[s];
+        var keys = await reqP(tStore(tx, store).getAllKeys());
+        for (var k = 0; k < keys.length; k++) await tDel(tx, store, keys[k]);
+      }
+      var keepPrefs = { user_id: userId };
+      if (prefs.recycleLimit) keepPrefs.recycleLimit = prefs.recycleLimit;
+      await tPut(tx, 'meta', { key: 'preferences', value: keepPrefs });
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'all', null, now, snap);
+      return { cleared: true, snapshotId: snap.id, batchId: snap.batch_id };
+    });
+  }
+
+  /* ---------- 回收站 / 恢复 / 彻底删除 ---------- */
+  async function listRecycleSnapshots() {
+    var rows = await withTx(['recycle_snapshot'], 'readonly', function (tx) { return tGetAll(tx, 'recycle_snapshot'); });
+    rows = (rows || []).slice().sort(function (a, b) { return String(b.deleted_at || '').localeCompare(String(a.deleted_at || '')); });
+    return rows.map(function (s) { var o = Object.assign({}, s); delete o.data; return o; });
+  }
+  async function restoreRecycleSnapshotV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    var localOps = [];
+    var res = await withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var snap = await tGet(tx, 'recycle_snapshot', id);
+      if (!snap) throw new Error('快照不存在或已被彻底删除');
+      var scope = snap.scope;
+      var data = snap.data || {};
+      var storesData = data.stores || {};
+      if (scope === 'all' || scope === 'pre_import') {
+        for (var i = 0; i < VM_BUSINESS_STORES.length; i++) {
+          var st = VM_BUSINESS_STORES[i];
+          var keys = await reqP(tStore(tx, st).getAllKeys());
+          for (var k = 0; k < keys.length; k++) await tDel(tx, st, keys[k]);
+        }
+        for (var j = 0; j < VM_BUSINESS_STORES.length; j++) {
+          var st2 = VM_BUSINESS_STORES[j];
+          var rows = storesData[st2] || [];
+          for (var r = 0; r < rows.length; r++) await tPut(tx, st2, rows[r]);
+        }
+        if (data.preferences) await tPut(tx, 'meta', { key: 'preferences', value: data.preferences });
+      } else {
+        for (var s = 0; s < VM_BUSINESS_STORES.length; s++) {
+          var st3 = VM_BUSINESS_STORES[s];
+          var rows2 = storesData[st3] || [];
+          for (var q = 0; q < rows2.length; q++) await tPut(tx, st3, rows2[q]);
+        }
+        if (scope === 'self_data' || scope === 'other_data') {
+          var allP = await tGetAll(tx, 'persona');
+          var self = allP.filter(function (p) { return p.kind === 'self'; })[0];
+          var selfId = self ? self.id : null;
+          var prefRec = await tGet(tx, 'meta', 'preferences');
+          var curPrefs = (prefRec && prefRec.value && typeof prefRec.value === 'object') ? prefRec.value : {};
+          var sp = data.preferences || {};
+          if (scope === 'self_data' && selfId) {
+            var bind = Object.assign({}, curPrefs.personaVoiceBindings || {});
+            if (sp.personaVoiceBindings && sp.personaVoiceBindings[selfId]) bind[selfId] = sp.personaVoiceBindings[selfId];
+            else delete bind[selfId];
+            curPrefs.personaVoiceBindings = bind;
+            curPrefs.selfVoiceProfileId = sp.selfVoiceProfileId !== undefined ? sp.selfVoiceProfileId : null;
+            if (sp.lastCall) curPrefs.lastCall = sp.lastCall;
+          } else if (scope === 'other_data') {
+            var bind2 = Object.assign({}, curPrefs.personaVoiceBindings || {});
+            if (sp.personaVoiceBindings && typeof sp.personaVoiceBindings === 'object') {
+              Object.keys(sp.personaVoiceBindings).forEach(function (k) { if (k !== selfId) bind2[k] = sp.personaVoiceBindings[k]; });
+            }
+            curPrefs.personaVoiceBindings = bind2;
+          }
+          await tPut(tx, 'meta', { key: 'preferences', value: curPrefs });
+        }
+      }
+      localOps = vmBuildLocalOps(snap);
+      snap.last_restored_at = now;
+      snap.restored_count = (snap.restored_count || 0) + 1;
+      await tPut(tx, 'recycle_snapshot', snap);
+      await tPut(tx, 'deletion_log', {
+        id: uid('d_'), user_id: userId, scope: 'restore', target_id: snap.id, deleted_at: now,
+        mode: 'restore', batch_id: snap.batch_id, snapshot_scope: snap.scope
+      });
+      return { restored: true, id: snap.id, scope: snap.scope, batch_id: snap.batch_id };
+    });
+    vmApplyLocalOps(localOps);
+    return res;
+  }
+  async function permanentlyDeleteSnapshotV2(id) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(['recycle_snapshot', 'deletion_log'], 'readwrite', async function (tx) {
+      var snap = await tGet(tx, 'recycle_snapshot', id);
+      if (!snap) return false;
+      await tDel(tx, 'recycle_snapshot', id);
+      await tPut(tx, 'deletion_log', {
+        id: uid('d_'), user_id: userId, scope: 'permanent_delete', target_id: id, deleted_at: now,
+        mode: 'manual', batch_id: snap.batch_id, snapshot_scope: snap.scope, summary: snap.summary || null
+      });
+      return true;
+    });
+  }
+  async function setRecycleLimitV2(limit) {
+    var n = parseInt(limit, 10);
+    if (!(n >= 1)) throw new Error('回收站保留批次数至少为 1');
+    if (n > 100) n = 100;
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var prefRec = await tGet(tx, 'meta', 'preferences');
+      var prefs = (prefRec && prefRec.value && typeof prefRec.value === 'object') ? prefRec.value : {};
+      prefs.recycleLimit = n;
+      await tPut(tx, 'meta', { key: 'preferences', value: prefs });
+      await vmPruneSnapshots(tx, userId, now);
+      return n;
+    });
+  }
+  async function logDeletionV2(scope, targetId, meta) {
+    var userId = await getUserId();
+    var rec = { id: uid('d_'), user_id: userId, scope: scope, target_id: targetId || null, deleted_at: nowISO(), mode: 'event' };
+    if (meta && typeof meta === 'object') Object.assign(rec, meta);
+    return withTx(['deletion_log'], 'readwrite', function (tx) { return tPut(tx, 'deletion_log', rec); });
+  }
+
+  /* ---------- 完整备份导出 / 导入 ---------- */
+  async function exportBackupV2() {
+    var now = nowISO();
+    var userId = await getUserId();
+    var stores = await withTx(VM_ALL_STORES, 'readonly', async function (tx) {
+      var out = {};
+      for (var i = 0; i < VM_ALL_STORES.length; i++) out[VM_ALL_STORES[i]] = (await tGetAll(tx, VM_ALL_STORES[i])) || [];
+      out.recycle_snapshot = (out.recycle_snapshot || []).map(vmSanitizeSnapshotForBackup);
+      return out;
+    });
+    var legacyBase = null;
+    try {
+      var raw = vmReadLS(C.BASE_KEY);
+      if (raw) {
+        var b = JSON.parse(raw);
+        if (b && typeof b === 'object') {
+          var settings = Object.assign({}, b.settings || {});
+          VM_BACKUP_KEY_FIELDS.forEach(function (k) { settings[k] = ''; });
+          legacyBase = { settings: settings, voices: Array.isArray(b.voices) ? b.voices : [], currentVoiceId: b.currentVoiceId || null, messages: [] };
+        }
+      }
+    } catch (e) { legacyBase = null; }
+    return {
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.2.1', exportedAt: now,
+      note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
+      keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
+      stores: stores, legacyBase: legacyBase, userId: userId
+    };
+  }
+  async function importBackupV2(backup) {
+    if (!backup || typeof backup !== 'object' || backup.app !== 'VoiceMate' || backup.backupVersion !== 1 || !backup.stores || typeof backup.stores !== 'object') {
+      throw new Error('备份文件无效或版本不受支持（需要 VoiceMate backupVersion 1）');
+    }
+    if (!Array.isArray(backup.stores.persona)) throw new Error('备份文件缺少人物数据，无法导入');
+    var userId = await getUserId();
+    var now = nowISO();
+    var currentBase = null;
+    try { currentBase = JSON.parse(vmReadLS(C.BASE_KEY) || 'null'); } catch (e) { currentBase = null; }
+    var keptKeys = {};
+    VM_BACKUP_KEY_FIELDS.forEach(function (k) { keptKeys[k] = (currentBase && currentBase.settings && currentBase.settings[k]) ? currentBase.settings[k] : ''; });
+    var result = await withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var preStoresData = {};
+      for (var i = 0; i < VM_BUSINESS_STORES.length; i++) preStoresData[VM_BUSINESS_STORES[i]] = (await tGetAll(tx, VM_BUSINESS_STORES[i])) || [];
+      var prePrefs = await vmGetPrefsTx(tx);
+      var preLocal = vmCaptureLS(VM_LOCAL_KEYS_ALL);
+      var preSnap = vmMakeSnapshot('pre_import', null, preStoresData, prePrefs, preLocal, { label: '导入备份前自动快照' }, now, userId);
+      for (var s = 0; s < VM_ALL_STORES.length; s++) {
+        var store = VM_ALL_STORES[s];
+        var keys = await reqP(tStore(tx, store).getAllKeys());
+        for (var k = 0; k < keys.length; k++) await tDel(tx, store, keys[k]);
+      }
+      var incoming = backup.stores || {};
+      for (var s2 = 0; s2 < VM_ALL_STORES.length; s2++) {
+        var st = VM_ALL_STORES[s2];
+        var rows = Array.isArray(incoming[st]) ? incoming[st] : [];
+        for (var r = 0; r < rows.length; r++) await tPut(tx, st, rows[r]);
+      }
+      var prefRec = await tGet(tx, 'meta', 'preferences');
+      var prefs = (prefRec && prefRec.value && typeof prefRec.value === 'object') ? prefRec.value : {};
+      if (!prefs.user_id) prefs.user_id = userId;
+      await tPut(tx, 'meta', { key: 'preferences', value: prefs });
+      await tPut(tx, 'meta', { key: 'migration_v2_done', value: '1' });
+      await tPut(tx, 'meta', { key: 'chat_v2_migrated', value: '1' });
+      await tPut(tx, 'recycle_snapshot', preSnap);
+      await vmPruneSnapshots(tx, userId, now);
+      await tPut(tx, 'deletion_log', {
+        id: uid('d_'), user_id: userId, scope: 'restore', target_id: 'import', deleted_at: now,
+        mode: 'import', pre_import_snapshot_id: preSnap.id, backup_exported_at: backup.exportedAt || null
+      });
+      return { imported: true, preImportSnapshotId: preSnap.id, importedAt: now };
+    });
+    if (backup.legacyBase && typeof backup.legacyBase === 'object') {
+      var lb = backup.legacyBase;
+      var newBase = {
+        settings: Object.assign({}, lb.settings || {}, keptKeys),
+        voices: Array.isArray(lb.voices) ? lb.voices : [],
+        currentVoiceId: lb.currentVoiceId || null,
+        messages: []
+      };
+      vmWriteLS(C.BASE_KEY, JSON.stringify(newBase));
+    } else {
+      try {
+        var raw = vmReadLS(C.BASE_KEY);
+        if (raw) { var b = JSON.parse(raw); b.messages = []; vmWriteLS(C.BASE_KEY, JSON.stringify(b)); }
+      } catch (e) {}
+    }
+    vmWriteLS(C.LEGACY_LIFE_KEY, null);
+    vmWriteLS(C.LEGACY_MEMORY_KEY, null);
+    return result;
+  }
+
   window.VoiceDB = {
     uid: uid, isYMD: isYMD,
     init: openDB, close: function () { dbPromise = null; },
@@ -1020,19 +1715,22 @@
     savePersona: savePersona, revokeConsent: revokeConsent,
     getPersonaProfile: getPersonaProfile, savePersonaProfile: savePersonaProfile,
     saveLifeEntry: saveLifeEntry, getLifeEntry: getLifeEntry, listOwnedLifeEntries: listOwnedLifeEntries,
-    deleteLifeEntry: deleteLifeEntry, clearLifeEntriesForPersona: clearLifeEntriesForPersona,
+    deleteLifeEntry: deleteLifeEntryV2, clearLifeEntriesForPersona: clearLifeEntriesForPersonaV2,
     saveMemoryItem: saveMemoryItem, listOwnedMemoryItems: listOwnedMemoryItems, listUnassignedMemories: listUnassignedMemories,
-    deleteMemoryItem: deleteMemoryItem, assignMemoryOwner: assignMemoryOwner,
+    deleteMemoryItem: deleteMemoryItemV2, assignMemoryOwner: assignMemoryOwner,
     addSharedLink: addSharedLink, removeSharedLink: removeSharedLink, listSharedForPersona: listSharedForPersona,
     listLinksForTarget: listLinksForTarget, listLifeEntriesForPersona: listLifeEntriesForPersona, listMemoryItemsForPersona: listMemoryItemsForPersona,
     syncSharedParticipants: syncSharedParticipants,
     listVoiceProfiles: listVoiceProfiles, saveVoiceProfile: saveVoiceProfile,
-    getVoiceProfile: getVoiceProfile, updateVoiceProfile: updateVoiceProfile, deleteVoiceProfile: deleteVoiceProfile,
-    deletePersonaCascade: deletePersonaCascade, clearMyData: clearMyData, clearOthersData: clearOthersData, clearAllData: clearAllData,
-    logDeletion: logDeletion, listDeletionLogs: listDeletionLogs, logInjection: logInjection, listInjectionLogs: listInjectionLogs,
+    getVoiceProfile: getVoiceProfile, updateVoiceProfile: updateVoiceProfile, deleteVoiceProfile: deleteVoiceProfileV2,
+    deletePersonaCascade: deletePersonaCascadeV2, clearMyData: clearMyDataV2, clearOthersData: clearOthersDataV2, clearAllData: clearAllDataV2,
+    logDeletion: logDeletionV2, listDeletionLogs: listDeletionLogs, logInjection: logInjection, listInjectionLogs: listInjectionLogs,
+    listRecycleSnapshots: listRecycleSnapshots, restoreRecycleSnapshot: restoreRecycleSnapshotV2,
+    permanentlyDeleteSnapshot: permanentlyDeleteSnapshotV2, setRecycleLimit: setRecycleLimitV2,
+    exportBackup: exportBackupV2, importBackup: importBackupV2,
     listChatMessages: listChatMessages, replaceChatMessages: replaceChatMessages,
     listExtractionPending: listExtractionPending, getExtractionPending: getExtractionPending, addExtractionPending: addExtractionPending,
-    deleteExtractionPending: deleteExtractionPending, confirmExtractionPending: confirmExtractionPending,
+    deleteExtractionPending: deleteExtractionPendingV2, confirmExtractionPending: confirmExtractionPending,
     importLegacyRows: importLegacyRows, getCounts: getCounts
   };
 })();

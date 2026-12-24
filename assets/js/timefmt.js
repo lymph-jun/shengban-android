@@ -1,7 +1,6 @@
-/* 声伴 VoiceMate · 时间格式化（全局唯一来源，P0）
- * 枚举：ymd 年月日 / ymd_week 年月周天 / ym 年月 / md 月日 / days_only 仅天数 / scifi 科幻紧凑
- * 规则：过去事件/正计时 -> 已过去 X（days_only）/ D+X（scifi）；未来倒计时/计划 -> 距还有 X / T-X；
- *       每年重复时 2/29 在平年按 2/28 处理。
+/* 声伴 VoiceMate · 时间格式化（v2.2）
+ * 已移除全局时间显示格式开关；时间差统一为 X年X月X日（去掉 0 单位；过去=已过去，未来=距还有；全 0=当天）。
+ * 每年重复时 2/29 在平年按 2/28 处理。
  */
 (function () {
   'use strict';
@@ -47,50 +46,6 @@
       default: return p.y + '年' + p.m + '月' + p.d + '日';
     }
   }
-  // 任意日期的相对描述：过去=已过去 X 天，今天=就是今天，未来=距还有 X 天
-  function relativePhrase(dateStr, today) {
-    var t = today || todayStr();
-    var d = daysBetween(t, dateStr);
-    if (d == null) return '';
-    if (d === 0) return '就是今天';
-    if (d < 0) return '已过去 ' + (-d) + ' 天';
-    return '距还有 ' + d + ' 天';
-  }
-  // 根据全局格式渲染一个日期（唯一入口）
-  function formatDate(dateStr, fmt, today) {
-    fmt = fmt || 'ymd';
-    var t = today || todayStr();
-    if (fmt === 'days_only') {
-      var d = daysBetween(t, dateStr);
-      if (d == null) return '';
-      if (d === 0) return '就是今天';
-      if (d < 0) return '已过去 ' + (-d) + ' 天';
-      return '距还有 ' + d + ' 天';
-    }
-    if (fmt === 'scifi') {
-      var ds = daysBetween(t, dateStr);
-      if (ds == null) return '';
-      if (ds === 0) return '就是今天';
-      if (ds < 0) return 'D+' + (-ds);
-      return 'T-' + ds;
-    }
-    return formatAbs(dateStr, fmt);
-  }
-  // 科幻跨度：02Y04M12D（from -> to，正向）
-  function scifiSpan(fromStr, toStr) {
-    var a = parseYMD(fromStr), b = parseYMD(toStr);
-    if (!a || !b) return '';
-    if (daysBetween(fromStr, toStr) < 0) { var tmp = a; a = b; b = tmp; }
-    var years = b.y - a.y, months = b.m - a.m, days = b.d - a.d;
-    if (days < 0) {
-      months -= 1;
-      var prevMonthDays = new Date(b.y, b.m - 1, 0).getDate();
-      days += prevMonthDays;
-    }
-    if (months < 0) { years -= 1; months += 12; }
-    if (years < 0) return '';
-    return pad2(years) + 'Y' + pad2(months) + 'M' + pad2(days) + 'D';
-  }
   // 每年重复的下一次日期（2/29 在平年取 2/28）
   function nextYearly(dateStr, today) {
     var p = parseYMD(dateStr); if (!p) return null;
@@ -101,10 +56,63 @@
     return { date: cand, prev: prev, days: daysBetween(today || todayStr(), cand) };
   }
 
+
+  /* ---- 统一时间差：X年X月X日（日历差，不显示仅天数） ---- */
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function addYearsClamped(a, years) {
+    var y = a.y + years;
+    var d = Math.min(a.d, daysInMonth(y, a.m));
+    return { y: y, m: a.m, d: d };
+  }
+  function addMonthsClamped(a, months) {
+    var idx = (a.y * 12 + (a.m - 1)) + months;
+    var y = Math.floor(idx / 12), m = (idx % 12) + 1;
+    var d = Math.min(a.d, daysInMonth(y, m));
+    return { y: y, m: m, d: d };
+  }
+  function utcParts(p) { return Date.UTC(p.y, p.m - 1, p.d); }
+  function fmtPartsStr(p) { return p.y + '-' + pad2(p.m) + '-' + pad2(p.d); }
+  // 返回 from → to 的日历年/月/日差（to >= from），否则 null
+  function periodBetween(fromStr, toStr) {
+    var a = parseYMD(fromStr), b = parseYMD(toStr);
+    if (!a || !b) return null;
+    if (utcParts(b) < utcParts(a)) return null;
+    var y = b.y - a.y;
+    var anchor = addYearsClamped(a, y);
+    if (utcParts(anchor) > utcParts(b)) { y -= 1; anchor = addYearsClamped(a, y); }
+    var m = (b.y - anchor.y) * 12 + (b.m - anchor.m);
+    var anchor2 = addMonthsClamped(anchor, m);
+    if (utcParts(anchor2) > utcParts(b)) { m -= 1; anchor2 = addMonthsClamped(anchor, m); }
+    var d = Math.round((utcParts(b) - utcParts(anchor2)) / 86400000);
+    return { y: y, m: m, d: d };
+  }
+  // 时间差去掉为 0 的单位：如 0年5月3日 -> 5月3日；0年0月12日 -> 12天；1年0月5日 -> 1年5日；全为 0 -> 当天
+  function formatPeriod(p) {
+    if (!p) return '';
+    var y = p.y || 0, m = p.m || 0, d = p.d || 0;
+    if (y === 0 && m === 0 && d === 0) return '当天';
+    var out = '';
+    if (y > 0) out += y + '年';
+    if (m > 0) out += m + '月';
+    if (d > 0) out += d + ((y === 0 && m === 0) ? '天' : '日');
+    return out;
+  }
+  // 目标日期相对今天的统一描述：过去=已过去 X年X月X日（省略 0 单位）；未来=距还有 …；当天=当天
+  function diffPhrase(targetDate, today) {
+    var t = today || todayStr();
+    var days = daysBetween(t, targetDate);
+    if (days == null) return '';
+    if (days === 0) return '当天';
+    if (days > 0) return '距还有 ' + formatPeriod(periodBetween(t, targetDate));
+    return '已过去 ' + formatPeriod(periodBetween(targetDate, t));
+  }
+  // 固定显示绝对日期（年月日）
+  function formatYMD(dateStr) { var p = parseYMD(dateStr); return p ? (p.y + '年' + p.m + '月' + p.d + '日') : ''; }
+
   window.TimeFmt = {
     pad2: pad2, isLeap: isLeap, parseYMD: parseYMD, safeMonthDay: safeMonthDay,
     todayStr: todayStr, daysBetween: daysBetween, weekdayOf: weekdayOf,
-    formatAbs: formatAbs, relativePhrase: relativePhrase, formatDate: formatDate,
-    scifiSpan: scifiSpan, nextYearly: nextYearly
+    formatAbs: formatAbs, nextYearly: nextYearly,
+    periodBetween: periodBetween, formatPeriod: formatPeriod, diffPhrase: diffPhrase, formatYMD: formatYMD
   };
 })();

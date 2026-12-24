@@ -6,7 +6,7 @@
   window.VoiceConst = {
     IS_MOCK: MOCK,
     DB_NAME: MOCK ? 'voicemate_v2_mock' : 'voicemate_v2',
-    DB_VERSION: 2,
+    DB_VERSION: 3,
     CONSENT_TEXT_VER: '2026-12-24-v1',
     SELF_CONSENT_TEXT_VER: 'self-local',
     LEGACY_CONSENT_TEXT_VER: 'legacy-v1.1',
@@ -25,13 +25,5 @@
       extraction_pending: 'extraction_pending',
       meta: 'meta'
     },
-    TIME_FORMATS: [
-      { id: 'ymd', label: '年月日' },
-      { id: 'ymd_week', label: '年月周天' },
-      { id: 'ym', label: '年月' },
-      { id: 'md', label: '月日' },
-      { id: 'days_only', label: '仅天数' },
-      { id: 'scifi', label: '科幻紧凑' }
-    ]
   };
 })();

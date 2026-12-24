@@ -37,10 +37,27 @@
   function emitDataChanged() {
     try { document.dispatchEvent(new CustomEvent('vm2-data-changed', { detail: { type: 'life', ownerPersonaId: state.ownerPersonaId, scope: ui.scope } })); } catch (e) {}
   }
-  function fmtCurrent() { return ui.fmt || 'ymd'; }
-  function fmtCN(s) { return TimeFmt.formatDate(s, fmtCurrent(), todayStr()); }
+  function fmtCurrent() { return 'ymd'; }
+  function fmtCN(s) { return TimeFmt.formatYMD(s) || (s || ''); }
   function fmtDate(s) { return fmtCN(s); }
-  function relativePhrase(s, today) { return TimeFmt.relativePhrase(s, today || todayStr()); }
+  function relativePhrase(s, today) { return TimeFmt.diffPhrase(s, today || todayStr()); }
+  function periodText(fromStr, toStr) { return TimeFmt.formatPeriod(TimeFmt.periodBetween(fromStr, toStr)); }
+  function lunarLabel(e) { try { return window.LunarCal ? LunarCal.label(e.lunar_month, e.lunar_day, !!e.lunar_is_leap) : ''; } catch (err) { return ''; } }
+  function lunarNextForEntry(e, fromYmd) { try { return window.LunarCal ? LunarCal.nextLunarOccurrence({ month: e.lunar_month, day: e.lunar_day, isLeap: !!e.lunar_is_leap, fromYmd: fromYmd || todayStr() }) : null; } catch (err) { return null; } }
+  function lunarPrevForEntry(e, beforeYmd) { try { return window.LunarCal ? LunarCal.prevLunarOccurrence({ month: e.lunar_month, day: e.lunar_day, isLeap: !!e.lunar_is_leap, beforeYmd: beforeYmd || todayStr() }) : null; } catch (err) { return null; } }
+  function lunarPreviewText(d) {
+    if (!window.LunarCal) return '农历模块未加载';
+    var lm = parseInt(d.lunar_month, 10); var ld = parseInt(d.lunar_day, 10);
+    if (!(lm >= 1 && lm <= 12) || !(ld >= 1 && ld <= 30)) return '请选择农历月份与日期';
+    var nx = LunarCal.nextLunarOccurrence({ month: lm, day: ld, isLeap: !!d.lunar_is_leap, fromYmd: todayStr() });
+    if (!nx) return '无法换算该农历日期（可能超出 1900–2100 支持范围，或该闰月在支持范围内不存在）';
+    var note = nx.clamped ? '（该年农历小月无三十，按廿九处理）' : '';
+    return '农历' + LunarCal.monthLabel(lm, !!d.lunar_is_leap) + LunarCal.dayLabel(ld) + ' · 下次对应的阳历日期：' + fmtCN(nx.solar) + note + '（农历' + nx.lunar.year + '年' + LunarCal.monthLabel(nx.lunar.month, nx.lunar.isLeap) + LunarCal.dayLabel(nx.lunar.day) + '）';
+  }
+  function lunarEditHint(d) {
+    var nx = window.LunarCal ? LunarCal.nextLunarOccurrence({ month: parseInt(d.lunar_month, 10), day: parseInt(d.lunar_day, 10), isLeap: !!d.lunar_is_leap, fromYmd: todayStr() }) : null;
+    return nx ? nx : null;
+  }
   function yearProgress(today) {
     var p = parseYMD(today || todayStr()); if (!p) return 0;
     var start = Date.UTC(p.y, 0, 1), end = Date.UTC(p.y + 1, 0, 1), now = Date.UTC(p.y, p.m - 1, p.d);
@@ -54,8 +71,7 @@
   }
   async function reloadData() {
     state.userId = await VoiceDB.getUserId();
-    var prefs = await VoiceDB.getPreferences();
-    ui.fmt = prefs.timeFormat || 'ymd';
+    ui.fmt = 'ymd';
     state.ownerPersonaId = ui.ownerPersonaId;
     state.scope = ui.scope;
     var selfP = await VoiceDB.getSelfPersona();
@@ -72,7 +88,11 @@
         media_urls: parseJsonArr(r.media_urls),
         tags: parseJsonArr(r.tags),
         repeat_yearly: !!r.repeat_yearly,
-        is_shared: !!r.is_shared
+        is_shared: !!r.is_shared,
+        calendar_type: r.calendar_type === 'lunar' ? 'lunar' : 'solar',
+        lunar_month: r.lunar_month || null,
+        lunar_day: r.lunar_day || null,
+        lunar_is_leap: !!r.lunar_is_leap
       });
     });
     if (ui.scope === 'self') {
@@ -110,7 +130,23 @@
       var passed = daysBetween(nx.prev, today);
       return { targetDate: nx.date, days: nx.days, overdue: false, repeat: true, progress: total > 0 ? Math.max(0, Math.min(1, passed / total)) : 0, anniversary: true };
     }
-    if (e.entry_type !== 'countdown' || !parseYMD(e.target_date)) return null;
+    if (e.entry_type !== 'countdown') return null;
+    var isLunar = e.calendar_type === 'lunar';
+    if (isLunar && e.repeat_yearly) {
+      if (!window.LunarCal) return null;
+      var nxL = lunarNextForEntry(e, today);
+      if (!nxL) return null;
+      var prevL = lunarPrevForEntry(e, today);
+      var prevDate = prevL ? prevL.solar : null;
+      var totL = prevDate ? daysBetween(prevDate, nxL.solar) : 0;
+      var pasL = prevDate ? daysBetween(prevDate, today) : 0;
+      return {
+        targetDate: nxL.solar, days: nxL.days, overdue: false, repeat: true,
+        progress: (totL > 0 && pasL >= 0) ? Math.max(0, Math.min(1, pasL / totL)) : 0,
+        lunar: nxL.lunar, lunarClamped: nxL.clamped
+      };
+    }
+    if (!parseYMD(e.target_date)) return null;
     if (e.repeat_yearly) {
       var ny = nextOccurrence(e.target_date);
       if (!ny) return null;
@@ -194,17 +230,28 @@
   /* ---------------- 倒计时首页 ---------------- */
   function renderHeroCard(x) {
     var e = x.e, info = x.info;
-    var dayTxt = info.days === 0 ? '今天' : String(info.days);
-    var unit = info.days === 0 ? '' : '<span class="lm-unit">天</span>';
-    var label = info.days === 0 ? '就是今天' : '距还有';
-    var sub = (info.anniversary || info.repeat) ? ('每年 ' + TimeFmt.formatAbs(e.entry_type === 'event' ? e.occurred_at : e.target_date, 'md') + ' · 下次 ' + fmtDate(info.targetDate)) : fmtDate(info.targetDate);
+    var today = todayStr();
+    var phrase = relativePhrase(info.targetDate, today);
+    var isLunarCountdown = e.entry_type === 'countdown' && e.calendar_type === 'lunar';
+    var sub = '';
+    if (isLunarCountdown) {
+      sub = lunarLabel(e);
+      if (info.lunar && parseInt(e.lunar_day, 10) !== info.lunar.day) sub += '（下次按' + LunarCal.dayLabel(info.lunar.day) + '）';
+      sub += ' · 下次阳历 ' + fmtCN(info.targetDate);
+    } else if (info.anniversary || info.repeat) {
+      sub = '每年 ' + TimeFmt.formatAbs(e.entry_type === 'event' ? e.occurred_at : e.target_date, 'md') + ' · 下次 ' + fmtCN(info.targetDate);
+    } else {
+      sub = fmtCN(info.targetDate);
+    }
+    var ringWord = info.days === 0 ? '当天' : (info.anniversary ? '纪念日' : '倒计时');
+    var kind = info.anniversary ? '纪念日（每年重复）' : (info.repeat ? (isLunarCountdown ? '农历倒计时（每年重复）' : '倒计时（每年重复）') : (isLunarCountdown ? '农历倒计时' : '倒计时'));
     return '<button type="button" class="lm-hero-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
       '<div class="lm-hero-ring">' + ring(info.progress) +
-      '<div class="lm-ring-center"><b>' + dayTxt + '</b>' + unit + '</div></div>' +
+      '<div class="lm-ring-center"><b class="lm-ring-word">' + ringWord + '</b></div></div>' +
       '<div class="lm-hero-info"><div class="lm-hero-title">' + esc(e.title) + '</div>' +
-      '<div class="lm-hero-label">' + label + '</div>' +
+      '<div class="lm-hero-label lm-hero-period">' + esc(phrase) + '</div>' +
       '<div class="lm-hero-sub">' + esc(sub) + '</div>' +
-      '<div class="lm-hero-kind">' + (info.anniversary ? '纪念日（每年重复）' : (info.repeat ? '倒计时（每年重复）' : '倒计时')) + '</div></div>' +
+      '<div class="lm-hero-kind">' + kind + '</div></div>' +
       '</button>';
   }
   function renderBirthCard() {
@@ -214,16 +261,17 @@
     if (b && parseYMD(b)) {
       var days = daysBetween(b, today);
       var pct = yearProgress(today);
-      if (days == null) days = 0;
+      if (days == null || days < 0) days = 0;
+      var phrase = relativePhrase(b, today);
       return '<div class="lm-birth-card">' +
         '<div class="lm-birth-left"><div class="lm-birth-kicker">出生至今</div>' +
-        '<div class="lm-birth-days"><b>' + Math.max(0, days) + '</b><span>天</span></div>' +
-        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 今年已过 ' + Math.round(pct * 100) + '%' + (fmtCurrent() === 'scifi' ? ' · ' + esc(TimeFmt.scifiSpan(b, today)) : '') + '</div></div>' +
+        '<div class="lm-birth-days lm-birth-period">' + esc(phrase) + '</div>' +
+        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 今年已过 ' + Math.round(pct * 100) + '%</div></div>' +
         '<div class="lm-birth-right">' + ring(pct) + '</div>' +
         '<button type="button" class="lm-mini-link" data-action="open-birth">修改</button></div>';
     }
     return '<div class="lm-birth-card lm-birth-empty">' +
-      '<div><div class="lm-birth-kicker">出生至今</div><div class="lm-birth-sub">设置出生日期后，显示你来到世界的天数；只保存在本机。</div></div>' +
+      '<div><div class="lm-birth-kicker">出生至今</div><div class="lm-birth-sub">设置出生日期后，按「已过去 X年X月X日」显示你来到世界的时间；只保存在本机。</div></div>' +
       '<button type="button" class="lm-btn tiny ghost" data-action="open-birth">设置出生日期</button></div>';
   }
   function renderCountdownView() {
@@ -247,11 +295,11 @@
     if (ex.length) {
       h += '<section class="lm-section"><div class="lm-sec-head"><h3>已到期</h3><span class="lm-count">' + ex.length + ' 个</span></div><div class="lm-list">';
       ex.forEach(function (x) {
-        var e = x.e, od = Math.abs(x.info.days);
+        var e = x.e;
         h += '<div class="lm-card lm-card-row">' +
           '<button type="button" class="lm-card-main" data-action="open-entry" data-id="' + esc(e.id) + '">' +
           '<div class="lm-row-title">' + esc(e.title) + '</div>' +
-          '<div class="lm-row-sub">已到期 ' + od + ' 天 · 目标 ' + esc(fmtCN(e.target_date)) + '</div></button>' +
+          '<div class="lm-row-sub">' + esc(relativePhrase(e.target_date, today)) + ' · 目标 ' + esc(fmtCN(e.target_date)) + (e.calendar_type === 'lunar' ? ' · ' + esc(lunarLabel(e)) : '') + '</div></button>' +
           '<button type="button" class="lm-btn tiny primary" data-action="convert" data-id="' + esc(e.id) + '">转为事件</button></div>';
       });
       h += '</div></section>';
@@ -260,12 +308,11 @@
     if (elapsed.length) {
       h += '<section class="lm-section"><div class="lm-sec-head"><h3>正计时</h3><span class="lm-count">' + elapsed.length + ' 个</span></div><div class="lm-elapsed-list">';
       elapsed.forEach(function (e) {
-        var d = elapsedDays(e);
-        var isFuture = d < 0;
+        var phrase = relativePhrase(e.occurred_at, today);
         h += '<button type="button" class="lm-elapsed-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
           '<div class="lm-elapsed-main"><div class="lm-row-title">' + esc(e.title) + '</div>' +
           '<div class="lm-row-sub">起点 ' + esc(fmtCN(e.occurred_at)) + '</div></div>' +
-          '<div class="lm-elapsed-num">' + (isFuture ? ('距开始还有 ' + (-d) + ' 天') : ('<span class="lm-rel-prefix">已过去</span> <b>' + d + '</b><span>天</span>')) + '</div></button>';
+          '<div class="lm-elapsed-num lm-elapsed-period">' + esc(phrase) + '</div></button>';
       });
       h += '</div></section>';
     }
@@ -322,7 +369,7 @@
     var badges = [];
     var mainDate = it.date;
     var extra = relativePhrase(mainDate, today);
-    var dateText = TimeFmt.formatDate(mainDate, fmtCurrent(), today);
+    var dateText = TimeFmt.formatYMD(mainDate) || mainDate;
     var rel = relativePhrase(mainDate, today);
     if (it.kind === 'event') {
       badges.push(it.future ? '计划 / 心愿' : '人生事件');
@@ -332,10 +379,11 @@
       badges.push('正计时');
       extra = rel;
     } else if (it.kind === 'countdown') {
-      badges.push(e.repeat_yearly ? '每年重复倒计时' : '倒计时');
+      badges.push(e.calendar_type === 'lunar' ? '农历倒计时' : '倒计时');
+      if (e.repeat_yearly) badges.push('每年重复');
       extra = rel;
     }
-    if (e.is_shared) badges.push('共同经历');
+    if (e.is_shared) badges.push('共同记录');
     if (e.detached_note) badges.push('有备注');
     var media = '';
     if (e.media_urls && e.media_urls.length) {
@@ -394,27 +442,31 @@
     if (e.entry_type === 'countdown') {
       var info = countdownInfo(e);
       if (!info) return '';
-      var num = info.overdue ? '已到期' : (info.days === 0 ? '今天' : String(info.days));
-      var unit = info.overdue || info.days === 0 ? '' : '<span class="lm-unit">天</span>';
+      var isLunar = e.calendar_type === 'lunar';
+      var phrase = relativePhrase(info.targetDate, today);
+      var ringWord = info.days === 0 ? '当天' : (isLunar ? '农历' : '倒计时');
+      var lunarNote = '';
+      if (isLunar) {
+        lunarNote = ' · ' + lunarLabel(e);
+        if (info.lunar && parseInt(e.lunar_day, 10) !== info.lunar.day) lunarNote += '（下次按' + LunarCal.dayLabel(info.lunar.day) + '）';
+      }
       return '<div class="lm-detail-hero"><div class="lm-detail-ring">' + ring(info.progress) +
-        '<div class="lm-detail-hero-center"><b>' + num + '</b>' + unit + '</div></div>' +
-        '<div class="lm-detail-hero-sub">' + (info.overdue ? ('已到期 ' + Math.abs(info.days) + ' 天') : (info.days === 0 ? '就是今天' : ('距还有 ' + info.days + ' 天'))) + '</div>' +
-        '<div class="lm-detail-hero-date">目标 ' + esc(fmtCN(info.targetDate)) + (info.repeat ? ' · 每年重复' : '') + '</div></div>';
+        '<div class="lm-detail-hero-center"><b class="lm-ring-word">' + ringWord + '</b></div></div>' +
+        '<div class="lm-detail-hero-sub lm-detail-period">' + esc(phrase) + '</div>' +
+        '<div class="lm-detail-hero-date">目标 ' + esc(fmtCN(info.targetDate)) + lunarNote + (info.repeat ? ' · 每年重复' : '') + '</div></div>';
     }
     if (e.entry_type === 'elapsed') {
-      var d = elapsedDays(e);
-      var isFuture = d < 0;
-      return '<div class="lm-detail-hero plain"><div class="lm-detail-elapsed"><b>' + (isFuture ? '还有 ' + (-d) + ' 天' : d) + '</b>' + (isFuture ? '' : '<span>天</span>') + '</div>' +
-        '<div class="lm-detail-hero-sub">' + (isFuture ? ('距还有 ' + (-d) + ' 天到起点') : ('已过去 ' + d + ' 天' + (fmtCurrent() === 'scifi' ? ' · ' + esc(TimeFmt.scifiSpan(e.occurred_at, today)) : ''))) + '</div>' +
+      var phrase2 = relativePhrase(e.occurred_at, today);
+      return '<div class="lm-detail-hero plain"><div class="lm-detail-elapsed lm-detail-period">' + esc(phrase2) + '</div>' +
+        '<div class="lm-detail-hero-sub">起点 ' + esc(fmtCN(e.occurred_at)) + '</div>' +
         '<div class="lm-detail-hero-date">起点 ' + esc(fmtCN(e.occurred_at)) + '</div></div>';
     }
-    // event
-    var p = parseYMD(e.occurred_at);
     var dd = daysBetween(today, e.occurred_at);
-    var sub = dd == null ? '人生事件' : (dd > 0 ? ('未来计划 · 距还有 ' + dd + ' 天') : (dd === 0 ? '就是今天' : ('已过去 ' + (-dd) + ' 天')));
+    var sub = dd == null ? '人生事件' : relativePhrase(e.occurred_at, today);
+    if (dd != null && dd > 0) sub = '未来计划 · ' + sub;
     if (e.repeat_yearly) {
       var nx = nextOccurrence(e.occurred_at);
-      if (nx) sub += ' · 每年重复' + (nx.days === 0 ? ' · 就是今天' : ' · 距下次 ' + nx.days + ' 天');
+      if (nx) sub += ' · 每年重复' + (nx.days === 0 ? ' · 当天' : ' · 下次 ' + fmtCN(nx.date));
     }
     return '<div class="lm-detail-hero date"><div class="lm-detail-date">' + esc(fmtDate(e.occurred_at)) + '</div>' +
       '<div class="lm-detail-hero-sub">' + esc(sub) + '</div></div>';
@@ -433,16 +485,19 @@
     var h = '';
     h += '<div class="lm-subhead"><button type="button" class="lm-back" data-action="back">‹ 返回</button>' +
       '<div class="lm-subhead-actions"><button type="button" class="lm-btn tiny ghost" data-action="edit" data-id="' + esc(e.id) + '">编辑</button>' +
-      '<button type="button" class="lm-btn tiny danger" data-action="ask-delete" data-id="' + esc(e.id) + '">' + ((ui.scope === 'other' && e.owner_persona_id === state.selfId) ? '解除共同经历' : '删除') + '</button></div></div>';
+      '<button type="button" class="lm-btn tiny danger" data-action="ask-delete" data-id="' + esc(e.id) + '">' + ((ui.scope === 'other' && e.owner_persona_id === state.selfId) ? '解除共同记录' : '删除') + '</button></div></div>';
     h += renderDetailHero(e);
     h += '<div class="lm-detail-card">';
     h += '<div class="lm-detail-badges"><span class="lm-badge accent">' + esc(typeLabel) + '</span>' +
-      (e.is_shared ? '<span class="lm-badge">共同经历</span>' : '') +
+      (e.is_shared ? '<span class="lm-badge">共同记录</span>' : '') +
       (e.converted_from ? '<span class="lm-badge">由倒计时转为事件</span>' : '') +
       (e.converted_from ? (source ? '<button type="button" class="lm-inline-link" data-action="open-entry" data-id="' + esc(source.id) + '">查看原倒计时</button>' : '<span class="lm-mini-note">原倒计时记录已删除</span>') : '') +
       '</div>';
     h += '<h2 class="lm-detail-title">' + esc(e.title) + '</h2>';
-    h += '<div class="lm-detail-date-line">' + (e.entry_type === 'countdown' ? ('目标日期：' + esc(fmtCN(e.target_date))) : ('记录日期：' + esc(fmtCN(e.occurred_at)))) +
+    var detailDateInfo = e.entry_type === 'countdown' ? countdownInfo(e) : null;
+    var detailDate = e.entry_type === 'countdown' ? (detailDateInfo ? detailDateInfo.targetDate : e.target_date) : e.occurred_at;
+    h += '<div class="lm-detail-date-line">' + (e.entry_type === 'countdown' ? ('目标日期：' + esc(fmtCN(detailDate))) : ('记录日期：' + esc(fmtCN(e.occurred_at)))) +
+      (e.calendar_type === 'lunar' && e.entry_type === 'countdown' ? ' · ' + esc(lunarLabel(e)) : '') +
       (e.repeat_yearly && e.entry_type !== 'elapsed' ? ' · 每年重复' : '') + '</div>';
     if (e.content) h += '<div class="lm-detail-content">' + esc(e.content) + '</div>';
     h += media;
@@ -467,7 +522,8 @@
     return {
       id: null, entry_type: 'event', title: '', content: '', occurred_at: todayStr(), target_date: '',
       repeat_yearly: false, media_urls: [], emotion: '', tags: [], created_at: '', updated_at: '', converted_from: null,
-      shareMine: false
+      shareMine: false, shareWanted: false,
+      calendar_type: 'solar', lunar_month: 1, lunar_day: 1, lunar_is_leap: false
     };
   }
   function openEdit(id) {
@@ -476,7 +532,10 @@
       ui.draft = Object.assign({}, e, {
         media_urls: e.media_urls.slice(), tags: e.tags.slice(),
         shareIds: (state.shareMap[e.id] || []).slice(),
-        shareMine: !!state.selfId && e.owner_persona_id === state.selfId
+        shareWanted: (state.shareMap[e.id] || []).length > 0,
+        shareMine: !!state.selfId && e.owner_persona_id === state.selfId,
+        calendar_type: e.calendar_type === 'lunar' ? 'lunar' : 'solar',
+        lunar_month: e.lunar_month || 1, lunar_day: e.lunar_day || 1, lunar_is_leap: !!e.lunar_is_leap
       });
       ui.id = id;
     } else {
@@ -494,8 +553,8 @@
     var dateVal = type === 'countdown' ? d.target_date : d.occurred_at;
     var hint = '';
     if (type === 'event') hint = '可以是过去发生的事，也可以是将来的计划或心愿；填将来的日期会显示在时间线的「未来」部分。';
-    if (type === 'countdown') hint = '填你期待的那一天；支持每年重复（如生日、纪念日）。到期后可一键转为人生事件。';
-    if (type === 'elapsed') hint = '填起点日期（例如入职、出发、开始某件事的那天）；显示从那天到今天的天数。';
+    if (type === 'countdown') hint = '选择阳历或农历并填写日期；农历会自动换算成下一次对应的阳历日期；支持每年重复（如生日、纪念日）。到期后可一键转为人生事件。';
+    if (type === 'elapsed') hint = '填起点日期（例如入职、出发、开始某件事的那天）；显示从那天至今的 X年X月X日。';
     var h = '';
     h += '<div class="lm-subhead"><button type="button" class="lm-back" data-action="back">‹ 返回</button><div class="lm-subhead-title">' + (isNew ? '新建记录' : '编辑记录') + '</div><div class="lm-subhead-actions"></div></div>';
     h += '<div class="lm-form-card">';
@@ -505,31 +564,55 @@
     });
     h += '</div><div class="lm-hint">' + esc(hint) + '</div></div>';
     h += '<div class="lm-field"><label for="lmTitle">标题</label><input id="lmTitle" class="lm-input" type="text" maxlength="60" placeholder="' + (type === 'event' ? '例如：第一次去看海' : type === 'countdown' ? '例如：生日 / 纪念日 / 出发日' : '例如：开始学画画') + '" value="' + esc(d.title) + '"></div>';
-    h += '<div class="lm-field"><label for="lmDate">' + (type === 'countdown' ? '目标日期' : type === 'elapsed' ? '起点日期' : '发生时间') + '</label>' +
-      '<input id="lmDate" class="lm-input" type="date" value="' + esc(dateVal || '') + '"></div>';
-    if (type !== 'elapsed') {
-      h += '<label class="lm-check"><input id="lmRepeat" type="checkbox"' + (d.repeat_yearly ? ' checked' : '') + '><span>每年重复（生日 / 相识日 / 纪念日）</span></label>';
+    var isLunar = type === 'countdown' && d.calendar_type === 'lunar';
+    if (type === 'countdown') {
+      h += '<div class="lm-field"><label>日期类型</label><div class="lm-type-seg lm-cal-seg">' +
+        '<button type="button" class="lm-type-btn' + (!isLunar ? ' active' : '') + '" data-action="set-calendar" data-calendar="solar">阳历</button>' +
+        '<button type="button" class="lm-type-btn' + (isLunar ? ' active' : '') + '" data-action="set-calendar" data-calendar="lunar">农历（阴历）</button></div></div>';
     }
-    // P1 共同经历选择
+    if (isLunar) {
+      var lmOpts = '', ldOpts = '';
+      var curLm = parseInt(d.lunar_month, 10) || 1, curLd = parseInt(d.lunar_day, 10) || 1;
+      for (var mi = 1; mi <= 12; mi++) lmOpts += '<option value="' + mi + '"' + (curLm === mi ? ' selected' : '') + '>' + LunarCal.monthLabel(mi, false) + '</option>';
+      for (var di = 1; di <= 30; di++) ldOpts += '<option value="' + di + '"' + (curLd === di ? ' selected' : '') + '>' + LunarCal.dayLabel(di) + '</option>';
+      var previewText = '农历模块未加载';
+      try { previewText = lunarPreviewText(d); } catch (err) {}
+      h += '<div class="lm-field"><label>农历日期</label><div class="lm-lunar-row">' +
+        '<select id="lmLunarMonth" class="lm-input">' + lmOpts + '</select>' +
+        '<select id="lmLunarDay" class="lm-input">' + ldOpts + '</select></div>' +
+        '<label class="lm-check"><input id="lmLunarLeap" type="checkbox"' + (d.lunar_is_leap ? ' checked' : '') + '><span>闰月（仅在该农历年存在此闰月时出现）</span></label>' +
+        '<div id="lmLunarPreview" class="lm-hint lm-lunar-preview">' + esc(previewText) + '</div>' +
+        '<div class="lm-hint">支持农历大小月与闰月；每年重复时若某年农历小月无三十，按廿九处理；不勾选闰月按正常月份换算；勾选闰月后仅在有该闰月的年份出现；界面显示下次对应的阳历日期。</div></div>';
+    } else {
+      h += '<div class="lm-field"><label for="lmDate">' + (type === 'countdown' ? '目标日期' : type === 'elapsed' ? '起点日期' : '发生时间') + '</label>' +
+        '<input id="lmDate" class="lm-input" type="date" value="' + esc(dateVal || '') + '"></div>';
+    }
+    if (type !== 'elapsed') {
+      h += '<label class="lm-check"><input id="lmRepeat" type="checkbox"' + (d.repeat_yearly ? ' checked' : '') + '><span>' + (isLunar ? '每年重复（农历生日 / 纪念日，每年按农历换算下次阳历日期）' : '每年重复（生日 / 相识日 / 纪念日）') + '</span></label>';
+    }
+    // 共同记录：直接放在时间表中，关联某个人物（只保存一条主记录）
     if (ui.scope === 'self') {
       var others = state.personas.filter(function (p) { return p.kind !== 'self'; });
       var linkedIds = d.shareIds || [];
-      h += '<div class="lm-field"><label>共同经历 <span class="lm-optional">（可选，勾选与谁一起经历）</span></label>';
+      var sharedChecked = linkedIds.length > 0;
+      var selectedShare = linkedIds.length ? linkedIds[0] : '';
+      h += '<div class="lm-field"><label class="lm-check"><input id="lmSharedToggle" type="checkbox"' + (sharedChecked ? ' checked' : '') + (others.length ? '' : ' disabled') + '><span>共同记录（关联某个人物）</span></label>';
       if (!others.length) {
-        h += '<div class="lm-hint">还没有「别人」人物档案。可在「别人」页添加并在对方授权后勾选一起经历。</div>';
+        h += '<div class="lm-hint">还没有「别人」人物档案。可在「别人」页添加人物并授权后，再把这条记录设为共同记录。</div>';
       } else {
-        h += '<div class="lm-share-pick">' + others.map(function (op) {
+        h += '<select id="lmSharedPerson" class="lm-input lm-share-select"><option value="">请选择关联人物</option>' + others.map(function (op) {
           var authed = op.consent_confirmed === 1;
-          var checked = linkedIds.indexOf(op.id) >= 0;
-          var disabled = !authed && !checked;
-          return '<label class="lm-check"><input type="checkbox" name="lmShare" value="' + esc(op.id) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '><span>' + esc(op.display_name) + '（' + (op.kind === 'other_real' ? '真人' : 'AI') + (authed ? '' : ' · 授权已撤销') + '）</span></label>';
-        }).join('') + '</div>';
+          var sel = op.id === selectedShare;
+          var disabled = !authed && !sel;
+          return '<option value="' + esc(op.id) + '"' + (sel ? ' selected' : '') + (disabled ? ' disabled' : '') + '>' + esc(op.display_name) + '（' + (op.kind === 'other_real' ? '真人' : 'AI') + (authed ? '' : ' · 授权已撤销') + '）</option>';
+        }).join('') + '</select>';
+        if (linkedIds.length > 1) h += '<div class="lm-hint">这条记录原关联了多个人物；保存共同记录时只保留所选的一位。</div>';
       }
-      h += '<div class="lm-hint">共同经历只保存一条主记录（在我的名下），双方看到同一条；取消勾选或对方删除只解除关联，不自动生成备注，不复制两份；未授权人物不能被勾选。</div></div>';
+      h += '<div class="lm-hint">勾选后只保存一条主记录（在我的名下），双方在各自时间表中看到同一条；不勾选则只是我的独立记录。取消勾选或对方删除只解除关联，不自动生成备注，不复制两份；未授权人物不可关联。</div></div>';
     } else {
       var blockedShare = !state.ownerConsent && !d.shareMine;
-      h += '<div class="lm-field"><label class="lm-check"><input type="checkbox" id="lmShareMine"' + (d.shareMine ? ' checked' : '') + (blockedShare ? ' disabled' : '') + '><span>同时记入我的（共同经历）</span></label>' +
-        '<div class="lm-hint">勾选后主记录保存在「我」名下并关联到当前人物，两边看到同一条；取消勾选或删除只解除关联，保留我的侧记录，不自动生成备注。' + (blockedShare ? ' 当前人物授权已撤销，不能新增关联。' : '') + '</div></div>';
+      h += '<div class="lm-field"><label class="lm-check"><input id="lmShareMine" type="checkbox"' + (d.shareMine ? ' checked' : '') + (blockedShare ? ' disabled' : '') + '><span>共同记录（同时记入我的时间表，关联当前人物）</span></label>' +
+        '<div class="lm-hint">勾选后主记录保存在「我」名下并关联当前人物，两边时间表看到同一条；取消勾选或删除只解除关联，保留我的侧记录，不自动生成备注。' + (blockedShare ? ' 当前人物授权已撤销，不能新增关联。' : '') + '</div></div>';
     }
     h += '<div class="lm-field"><label for="lmContent">心得 / 记录 <span class="lm-optional">（可不填）</span></label><textarea id="lmContent" class="lm-textarea" rows="4" maxlength="4000" placeholder="写几句当时的感受，或想对未来的自己说的话…">' + esc(d.content) + '</textarea></div>';
     h += '<div class="lm-field-row"><div class="lm-field"><label for="lmEmotion">心情 <span class="lm-optional">（可不填）</span></label><input id="lmEmotion" class="lm-input" type="text" maxlength="16" placeholder="如：平静 / 开心 / 怀念" value="' + esc(d.emotion) + '"></div>' +
@@ -552,6 +635,13 @@
     var d = ui.draft;
     var t = root.querySelector('#lmTitle'); if (t) d.title = t.value;
     var dt = root.querySelector('#lmDate'); if (dt) { if (d.entry_type === 'countdown') d.target_date = dt.value; else d.occurred_at = dt.value; }
+    if (d.entry_type === 'countdown') {
+      var lmEl = root.querySelector('#lmLunarMonth'); if (lmEl) d.lunar_month = parseInt(lmEl.value, 10);
+      var ldEl = root.querySelector('#lmLunarDay'); if (ldEl) d.lunar_day = parseInt(ldEl.value, 10);
+      var llEl = root.querySelector('#lmLunarLeap'); if (llEl) d.lunar_is_leap = !!llEl.checked;
+    } else {
+      d.calendar_type = 'solar';
+    }
     var rp = root.querySelector('#lmRepeat'); if (rp) d.repeat_yearly = !!rp.checked;
     var c = root.querySelector('#lmContent'); if (c) d.content = c.value;
     var em = root.querySelector('#lmEmotion'); if (em) d.emotion = em.value;
@@ -559,9 +649,10 @@
       d.tags = String(tg.value || '').split(/[,，、;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8);
     }
     if (ui.scope === 'self') {
-      var arr = [];
-      Array.prototype.forEach.call(root.querySelectorAll('input[name="lmShare"]'), function (inp) { if (inp.checked) arr.push(inp.value); });
-      d.shareIds = arr;
+      var st = root.querySelector('#lmSharedToggle');
+      var sp = root.querySelector('#lmSharedPerson');
+      d.shareWanted = !!(st && st.checked);
+      d.shareIds = d.shareWanted ? (sp && sp.value ? [sp.value] : []) : [];
     } else {
       var sm = root.querySelector('#lmShareMine');
       if (sm) d.shareMine = !!sm.checked;
@@ -573,8 +664,15 @@
     var d = ui.draft;
     var oldDate = d.entry_type === 'countdown' ? d.target_date : d.occurred_at;
     d.entry_type = t;
-    if (t === 'countdown') { if (!d.target_date) d.target_date = oldDate || todayStr(); }
-    else { if (!d.occurred_at) d.occurred_at = oldDate || todayStr(); }
+    if (t === 'countdown') {
+      if (!d.target_date) d.target_date = oldDate || todayStr();
+      if (d.calendar_type !== 'lunar') d.calendar_type = 'solar';
+      if (!d.lunar_month) d.lunar_month = 1;
+      if (!d.lunar_day) d.lunar_day = 1;
+    } else {
+      if (!d.occurred_at) d.occurred_at = oldDate || todayStr();
+      d.calendar_type = 'solar';
+    }
     if (t === 'elapsed') d.repeat_yearly = false;
     render();
   }
@@ -583,10 +681,26 @@
     var d = ui.draft; if (!d) return;
     var title = String(d.title || '').trim();
     if (!title) { toast('请填写标题', 'error'); return; }
-    var dateVal = d.entry_type === 'countdown' ? d.target_date : d.occurred_at;
-    if (!parseYMD(dateVal)) { toast('请选择有效的' + (d.entry_type === 'countdown' ? '目标日期' : d.entry_type === 'elapsed' ? '起点日期' : '发生日期'), 'error'); return; }
     var now = nowISO();
+    var isLunarCountdown = d.entry_type === 'countdown' && d.calendar_type === 'lunar';
+    var targetDate = d.target_date;
+    var lunarMonth = null, lunarDay = null, lunarLeap = 0;
+    if (isLunarCountdown) {
+      if (!window.LunarCal) { toast('农历换算模块未加载', 'error'); return; }
+      lunarMonth = parseInt(d.lunar_month, 10); lunarDay = parseInt(d.lunar_day, 10);
+      if (!(lunarMonth >= 1 && lunarMonth <= 12)) { toast('请选择农历月份', 'error'); return; }
+      if (!(lunarDay >= 1 && lunarDay <= 30)) { toast('请选择农历日期', 'error'); return; }
+      var nxL = LunarCal.nextLunarOccurrence({ month: lunarMonth, day: lunarDay, isLeap: !!d.lunar_is_leap, fromYmd: todayStr() });
+      if (!nxL) { toast('无法换算该农历日期（可能超出 1900–2100 支持范围或该闰月不存在）', 'error'); return; }
+      targetDate = nxL.solar; lunarLeap = d.lunar_is_leap ? 1 : 0;
+    } else {
+      var dateVal = d.entry_type === 'countdown' ? d.target_date : d.occurred_at;
+      if (!parseYMD(dateVal)) { toast('请选择有效的' + (d.entry_type === 'countdown' ? '目标日期' : d.entry_type === 'elapsed' ? '起点日期' : '发生日期'), 'error'); return; }
+    }
     var isOtherScope = ui.scope === 'other';
+    if (!isOtherScope && d.shareWanted && (!d.shareIds || !d.shareIds.length)) {
+      toast('请选择要关联的人物，或取消「共同记录」', 'error'); return;
+    }
     var wasSharedMain = isOtherScope && !!d.id && d.owner_persona_id === state.selfId;
     var shareMine = isOtherScope && !!d.shareMine;
     var ownerId;
@@ -600,7 +714,11 @@
       title: title.slice(0, 60),
       content: String(d.content || '').slice(0, 4000),
       occurred_at: d.entry_type === 'countdown' ? null : d.occurred_at,
-      target_date: d.entry_type === 'countdown' ? d.target_date : null,
+      target_date: d.entry_type === 'countdown' ? (isLunarCountdown ? targetDate : d.target_date) : null,
+      calendar_type: isLunarCountdown ? 'lunar' : 'solar',
+      lunar_month: isLunarCountdown ? lunarMonth : null,
+      lunar_day: isLunarCountdown ? lunarDay : null,
+      lunar_is_leap: isLunarCountdown ? lunarLeap : 0,
       repeat_yearly: d.entry_type === 'elapsed' ? false : !!d.repeat_yearly,
       media_urls: (d.media_urls || []).slice(0, 2),
       emotion: String(d.emotion || '').trim().slice(0, 16),
@@ -624,7 +742,7 @@
         try { await VoiceDB.logDeletion('shared_unlink', saved.id); } catch (e) {}
         await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
         ui.id = null; ui.screen = 'home';
-        toast('已解除共同经历关联，我的侧记录仍保留', 'ok');
+        toast('已解除共同记录关联，我的侧记录仍保留', 'ok');
         render(); scrollLifeTop();
       } else if (shareMine) {
         var links = await VoiceDB.listLinksForTarget('life_entry', saved.id);
@@ -633,7 +751,7 @@
         await VoiceDB.syncSharedParticipants('life_entry', saved.id, pids);
         await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
         ui.id = saved.id; ui.screen = 'detail';
-        toast('已同时记入我的，成为共同经历', 'ok');
+        toast('已创建共同记录，同时显示在我的时间表中', 'ok');
         render(); scrollLifeTop();
       } else {
         await reloadData(); emitDataChanged();
@@ -650,7 +768,12 @@
     if (!e || e.entry_type !== 'countdown') return;
     if (linkedEventFor(e.id)) { toast('这个倒计时已经转为事件了'); ui.id = e.id; ui.screen = 'detail'; render(); return; }
     var when = e.target_date;
-    if (e.repeat_yearly) {
+    var repeatForEvent = !!e.repeat_yearly;
+    if (e.calendar_type === 'lunar' && e.repeat_yearly) {
+      var nxL = lunarNextForEntry(e, todayStr());
+      if (nxL) when = nxL.solar;
+      repeatForEvent = false;
+    } else if (e.repeat_yearly) {
       var nx = nextOccurrence(e.target_date);
       if (nx) when = nx.date;
     }
@@ -658,7 +781,8 @@
     var now = nowISO();
     var ev = {
       id: uid(), owner_persona_id: e.owner_persona_id, entry_type: 'event', title: e.title, content: e.content,
-      occurred_at: when, target_date: null, repeat_yearly: !!e.repeat_yearly,
+      occurred_at: when, target_date: null, calendar_type: 'solar', lunar_month: null, lunar_day: null, lunar_is_leap: 0,
+      repeat_yearly: repeatForEvent,
       media_urls: (e.media_urls || []).slice(0, 2), emotion: e.emotion,
       tags: (e.tags || []).slice(0, 8), visibility: 'private', converted_from: e.id,
       is_shared: e.is_shared ? 1 : 0, detached_note: null, created_at: now
@@ -689,7 +813,7 @@
         try { await VoiceDB.logDeletion('shared_unlink', id); } catch (e) {}
         await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
         ui.screen = 'home'; ui.id = null;
-        toast('已解除共同经历关联，我的侧记录仍保留', 'ok');
+        toast('已解除共同记录关联，我的侧记录仍保留', 'ok');
         render(); scrollLifeTop();
         return;
       }
@@ -697,7 +821,7 @@
       await reloadData();
       emitDataChanged(); emitDataChanged(state.selfId);
       ui.screen = 'home'; ui.id = null;
-      toast('已删除', 'ok');
+      toast('已移入回收站，可恢复', 'ok');
       render(); scrollLifeTop();
     } catch (err) {
       toast('删除失败：' + ((err && err.message) || err), 'error');
@@ -781,7 +905,7 @@
     var h = '';
     if (ui.birthOpen) {
       h += '<div class="lm-overlay" data-action="overlay"><div class="lm-sheet" role="dialog" aria-modal="true">' +
-        '<h3>设置出生日期</h3><p class="lm-sheet-sub">只保存在本机，用于显示「出生至今」的天数。</p>' +
+        '<h3>设置出生日期</h3><p class="lm-sheet-sub">只保存在本机，用于按「已过去 X年X月X日」显示出生至今的时间。</p>' +
         '<input id="lmBirthDate" class="lm-input" type="date" max="' + todayStr() + '" value="' + esc(state.birthDate || '') + '">' +
         '<div class="lm-sheet-actions">' + (state.birthDate ? '<button type="button" class="lm-btn tiny danger" data-action="clear-birth">清除</button>' : '') +
         '<span class="lm-spacer"></span><button type="button" class="lm-btn tiny ghost" data-action="close-birth">取消</button>' +
@@ -828,15 +952,30 @@
       var did = el.dataset.id; var de = getEntry(did); if (!de) return;
       var sharedMineInOther = ui.scope === 'other' && de.owner_persona_id === state.selfId;
       if (sharedMineInOther) {
-        askConfirm('解除共同经历关联？', '记录主档归属于「我」。解除后只从当前人物档案中移除关联，我的侧记录仍保留，不自动生成备注。', '解除关联', function () { void deleteEntry(did); });
+        askConfirm('解除共同记录？', '记录主档归属于「我」。解除后只从当前人物档案中移除关联，我的侧记录仍保留，不自动生成备注。', '解除关联', function () { void deleteEntry(did); });
       } else {
-        askConfirm('删除这条记录？', '删除后无法恢复。' + (de.entry_type === 'countdown' ? '（如果它已转为事件，转换后的事件不会被一起删除。）' : ''), '删除', function () { void deleteEntry(did); });
+        askConfirm('删除这条记录？', '将自动创建可恢复快照并移入回收站，可在设置→数据与删除→回收站恢复；只有彻底删除快照后才物理抹除。' + (de.entry_type === 'countdown' ? '（如果它已转为事件，转换后的事件不会被一起删除。）' : ''), '移入回收站', function () { void deleteEntry(did); });
       }
       return;
     }
     if (action === 'convert') { collectIfEdit(); void convertCountdown(el.dataset.id); return; }
     if (action === 'save') { void saveEntry(); return; }
     if (action === 'set-type') { setType(el.dataset.type); return; }
+    if (action === 'set-calendar') {
+      collectForm();
+      var d = ui.draft; if (!d) return;
+      d.calendar_type = el.dataset.calendar === 'lunar' ? 'lunar' : 'solar';
+      if (d.calendar_type === 'lunar' && window.LunarCal) {
+        if (!d.lunar_month || !d.lunar_day) {
+          var baseDate = parseYMD(d.target_date) ? d.target_date : todayStr();
+          var l = LunarCal.solarToLunar(baseDate);
+          if (l) { d.lunar_month = l.month; d.lunar_day = l.day; d.lunar_is_leap = false; }
+          else { d.lunar_month = 1; d.lunar_day = 1; d.lunar_is_leap = false; }
+        }
+      }
+      render();
+      return;
+    }
     if (action === 'rm-media') {
       collectForm();
       var idx = parseInt(el.dataset.idx, 10);
@@ -863,7 +1002,7 @@
     }
     if (action === 'retry-load') { void loadAndRender(); return; }
     if (action === 'ask-clear-all') {
-      askConfirm('清空这份时间表？', '将删除当前人物的全部时间表记录（含配图）；已关联的共同经历会在我的侧解除关联并保留我的主记录，无法恢复。', '全部清空', function () {
+      askConfirm('清空这份时间表？', '将创建可恢复快照并移入回收站，可在设置→数据与删除→回收站恢复；已关联的共同记录会在我的侧解除关联并保留我的主记录；只有彻底删除快照后才物理抹除。', '移入回收站', function () {
         void clearTimeline(false);
       });
       return;
@@ -883,6 +1022,12 @@
       var files = el.files;
       if (files && files.length) addImages(files);
       el.value = '';
+      return;
+    }
+    if (el.id === 'lmLunarMonth' || el.id === 'lmLunarDay' || el.id === 'lmLunarLeap') {
+      collectForm();
+      var pv = root && root.querySelector('#lmLunarPreview');
+      if (pv && ui.draft) pv.textContent = lunarPreviewText(ui.draft);
     }
   }
 
@@ -894,7 +1039,7 @@
       emitDataChanged();
       ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
       render();
-      if (!silent) toast('已清空时间表数据', 'ok');
+      if (!silent) toast('已移入回收站，可恢复', 'ok');
     } catch (err) {
       toast('清空失败：' + ((err && err.message) || err), 'error');
     }
@@ -924,15 +1069,13 @@
     ui.theme = opts.theme || (ui.scope === 'self' ? 'scifi' : 'normal');
     ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
     state.ownerPersonaId = ui.ownerPersonaId; state.scope = ui.scope;
-    try { ui.fmt = (await VoiceDB.getPreferences()).timeFormat || 'ymd'; } catch (e) { ui.fmt = 'ymd'; }
+    ui.fmt = 'ymd';
     root.innerHTML = '<div class="lm-module' + (ui.theme === 'scifi' ? ' lm-scifi' : '') + '"><div class="lm-empty">加载中…</div></div>';
     await loadAndRender();
   }
   async function refresh() {
     if (!root || !ui.ownerPersonaId) return;
     try {
-      var prefs = await VoiceDB.getPreferences();
-      ui.fmt = prefs.timeFormat || 'ymd';
       await reloadData();
       if (ui.screen !== 'edit') render();
     } catch (e) {}

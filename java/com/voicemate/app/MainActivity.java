@@ -2,12 +2,19 @@ package com.voicemate.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -16,6 +23,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final int REQ_MIC = 1001;
@@ -52,6 +63,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         WebView.setWebContentsDebuggingEnabled(true);
+        webView.addJavascriptInterface(new BackupBridge(this), "VoiceMateNative");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -101,7 +113,7 @@ public class MainActivity extends Activity {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/*"});
+                // 允许选择音频/视频/图片/JSON 备份文件；由网页侧按 accept/后缀再次校验
                 try {
                     startActivityForResult(intent, REQ_FILE);
                 } catch (Exception e) {
@@ -114,6 +126,59 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    /** 本地备份导出桥：把完整备份 JSON 写到本机 Downloads/VoiceMate-backups（不联网、不写入仓库） */
+    private static class BackupBridge {
+        private final Context ctx;
+        BackupBridge(Context c) { this.ctx = c; }
+
+        @JavascriptInterface
+        public String saveBackup(String filename, String content) {
+            try {
+                String safe = String.valueOf(filename == null ? "VoiceMate-backup.json" : filename).replaceAll("[^A-Za-z0-9._-]", "_");
+                if (!safe.endsWith(".json")) safe += ".json";
+                if (!safe.startsWith("VoiceMate")) safe = "VoiceMate-" + safe;
+                byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = ctx.getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/VoiceMate-backups");
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+                    Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) return "ERROR:无法在下载目录创建备份文件";
+                    OutputStream os = null;
+                    try {
+                        os = cr.openOutputStream(uri);
+                        if (os == null) throw new IllegalStateException("openOutputStream returned null");
+                        os.write(bytes);
+                        os.flush();
+                    } catch (Exception ex) {
+                        try { cr.delete(uri, null, null); } catch (Exception ignore) {}
+                        return "ERROR:" + ex.getMessage();
+                    } finally {
+                        try { if (os != null) os.close(); } catch (Exception ignore) {}
+                    }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    cr.update(uri, done, null, null);
+                    return "OK:Download/VoiceMate-backups/" + safe;
+                } else {
+                    File base = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (base == null) base = ctx.getFilesDir();
+                    File dir = new File(base, "VoiceMate-backups");
+                    if (!dir.exists() && !dir.mkdirs()) return "ERROR:无法创建备份目录";
+                    File out = new File(dir, safe);
+                    FileOutputStream fos = new FileOutputStream(out);
+                    try { fos.write(bytes); fos.flush(); } finally { try { fos.close(); } catch (Exception ignore) {} }
+                    return "OK:" + out.getAbsolutePath();
+                }
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
     }
 
     private boolean handleUrl(String url) {

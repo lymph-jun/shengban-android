@@ -79,19 +79,15 @@
     <section id="view-me" class="view" aria-label="我的">
       <div id="meApp">
         <div class="me-head">
-          <div><h2>我的赛博分身</h2><p class="me-sub">我的时间表、记忆与声音 · 仅本机私有</p></div>
+          <div><h2>我的赛博分身</h2><p class="me-sub">我的时间表与声音 · 仅本机私有</p></div>
         </div>
         <div id="meOverview" class="me-overview" aria-label="分身概览"></div>
         <div class="lm-segbar me-subnav" id="meSubnav" role="tablist">
           <button type="button" class="lm-seg active" data-me-tab="timeline">时间表</button>
-          <button type="button" class="lm-seg" data-me-tab="memories">记忆</button>
           <button type="button" class="lm-seg" data-me-tab="voice">声音</button>
         </div>
         <div id="me-timeline-pane" class="me-pane">
           <div id="meLifeRoot" class="lm-root"></div>
-        </div>
-        <div id="me-memory-pane" class="me-pane" hidden>
-          <div id="meMemoryRoot" class="mm-root"></div>
         </div>
         <div id="me-voice-pane" class="me-pane" hidden>
           <div id="me-voice">
@@ -453,11 +449,13 @@
 <script src="js/context.js"></script>
 <script src="js/session.js"></script>
 <script src="js/extraction.js"></script>
+<script src="js/lunarcal.js"></script>
 <script src="js/life.js"></script>
 <script src="js/memory.js"></script>
 <script src="js/admin.js"></script>
 <script src="js/me.js"></script>
 <script src="js/others.js"></script>
+<script src="js/backup.js"></script>
 <script src="js/settings-v2.js"></script>
 <script src="js/router.js"></script>
 <script src="js/app.js"></script>

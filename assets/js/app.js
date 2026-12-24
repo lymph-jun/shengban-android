@@ -2188,7 +2188,7 @@
    * 事件绑定
    * ============================================================ */
   function switchTab(tab) {
-    var routes = { chat: '#/chat', voices: '#/me/voice', settings: '#/settings', life: '#/me/timeline', memory: '#/me/memories', me: '#/me/timeline', others: '#/others' };
+    var routes = { chat: '#/chat', voices: '#/me/voice', settings: '#/settings', life: '#/me/timeline', memory: '#/me/timeline', me: '#/me/timeline', others: '#/others' };
     var h = routes[tab] || '#/chat';
     try {
       if (window.VoiceApp2 && typeof window.VoiceApp2.go === 'function') { window.VoiceApp2.go(h); return; }
