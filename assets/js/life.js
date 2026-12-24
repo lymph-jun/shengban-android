@@ -6,8 +6,6 @@
   'use strict';
   if (window.LifeModule) return;
 
-  var IS_MOCK = /[?&]mock=1/.test(location.search);
-  var LS_KEY = IS_MOCK ? 'voicemate_life_mock_v1' : 'voicemate_life_v1';
   var TYPES = {
     countdown: { label: '倒计时', hint: '填目标日期，显示还有多少天' },
     elapsed: { label: '正计时', hint: '填起点日期，显示至今多少天' },
@@ -16,10 +14,12 @@
 
   var ui = {
     view: 'countdown', screen: 'home', id: null, draft: null,
-    confirm: null, birthOpen: false, imgBusy: false, init: false
+    confirm: null, birthOpen: false, imgBusy: false,
+    ownerPersonaId: '', scope: 'self', theme: 'normal', fmt: 'ymd'
   };
-  var state = load();
+  var state = { userId: '', birthDate: '', entries: [], ownerPersonaId: '', scope: 'self', ownerName: '', ownerConsent: true, selfId: '', personas: [], shareMap: {} };
   var root = null;
+  var mountSeq = 0;
   var toastEl = null, toastTimer = null;
 
   /* ---------------- 基础工具 ---------------- */
@@ -29,115 +29,63 @@
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
-  function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  function parseYMD(s) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
-    if (!m) return null;
-    var y = +m[1], mo = +m[2], d = +m[3];
-    if (mo < 1 || mo > 12 || d < 1) return null;
-    var dt = new Date(y, mo - 1, d);
-    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
-    return { y: y, m: mo, d: d };
-  }
-  function utcOf(s) { var p = parseYMD(s); return p ? Date.UTC(p.y, p.m - 1, p.d) : null; }
-  function daysBetween(a, b) {
-    var ua = utcOf(a), ub = utcOf(b);
-    if (ua == null || ub == null) return null;
-    return Math.round((ub - ua) / 86400000);
-  }
-  function fmtCN(s) { var p = parseYMD(s); return p ? (p.y + '年' + p.m + '月' + p.d + '日') : (s || ''); }
-  function fmtMD(s) { var p = parseYMD(s); return p ? (p.m + '月' + p.d + '日') : ''; }
-  function fmtYMDShort(s) { var p = parseYMD(s); return p ? (p.y + '.' + pad2(p.m) + '.' + pad2(p.d)) : ''; }
+  function pad2(n) { return TimeFmt.pad2(n); }
+  function todayStr() { return TimeFmt.todayStr(); }
+  function parseYMD(s) { return TimeFmt.parseYMD(s); }
+  function daysBetween(a, b) { return TimeFmt.daysBetween(a, b); }
   function nowISO() { return new Date().toISOString(); }
-
+  function emitDataChanged() {
+    try { document.dispatchEvent(new CustomEvent('vm2-data-changed', { detail: { type: 'life', ownerPersonaId: state.ownerPersonaId, scope: ui.scope } })); } catch (e) {}
+  }
+  function fmtCurrent() { return ui.fmt || 'ymd'; }
+  function fmtCN(s) { return TimeFmt.formatDate(s, fmtCurrent(), todayStr()); }
+  function fmtDate(s) { return fmtCN(s); }
+  function relativePhrase(s, today) { return TimeFmt.relativePhrase(s, today || todayStr()); }
   function yearProgress(today) {
     var p = parseYMD(today || todayStr()); if (!p) return 0;
     var start = Date.UTC(p.y, 0, 1), end = Date.UTC(p.y + 1, 0, 1), now = Date.UTC(p.y, p.m - 1, p.d);
     return Math.max(0, Math.min(1, (now - start) / Math.max(1, end - start)));
   }
-
-  // 每年重复的下一次（含今天）。prev 为上一次，用于环形进度。
-  function nextOccurrence(dateStr) {
-    var p = parseYMD(dateStr); if (!p) return null;
-    var t = parseYMD(todayStr());
-    function make(yy) {
-      var d = new Date(yy, p.m - 1, p.d);
-      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  function nextOccurrence(dateStr) { return TimeFmt.nextYearly(dateStr, todayStr()); }
+  function parseJsonArr(v) {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string') { try { var a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) {} }
+    return [];
+  }
+  async function reloadData() {
+    state.userId = await VoiceDB.getUserId();
+    var prefs = await VoiceDB.getPreferences();
+    ui.fmt = prefs.timeFormat || 'ymd';
+    state.ownerPersonaId = ui.ownerPersonaId;
+    state.scope = ui.scope;
+    var selfP = await VoiceDB.getSelfPersona();
+    state.selfId = selfP ? selfP.id : '';
+    state.personas = (await VoiceDB.listPersonas()).filter(function (p) { return p.kind !== 'self'; });
+    var rows = ui.scope === 'self' ? await VoiceDB.listOwnedLifeEntries(ui.ownerPersonaId) : await VoiceDB.listLifeEntriesForPersona(ui.ownerPersonaId);
+    state.shareMap = {};
+    for (var li = 0; li < rows.length; li++) {
+      var lks = await VoiceDB.listLinksForTarget('life_entry', rows[li].id);
+      state.shareMap[rows[li].id] = (lks || []).filter(function (l) { return l.role === 'participant'; }).map(function (l) { return l.persona_id; });
     }
-    var y = t.y;
-    var cand = make(y);
-    if (daysBetween(todayStr(), cand) < 0) { y += 1; cand = make(y); }
-    return { date: cand, days: daysBetween(todayStr(), cand), prev: make(y - 1) };
-  }
-
-  /* ---------------- 存储 ---------------- */
-  function normEntry(e) {
-    if (!e || typeof e !== 'object') return null;
-    var now = nowISO();
-    var type = ['countdown', 'elapsed', 'event'].indexOf(e.entry_type) >= 0 ? e.entry_type : 'event';
-    var tags = [];
-    if (Array.isArray(e.tags)) {
-      tags = e.tags.filter(function (t) { return typeof t === 'string' && t.trim(); })
-        .map(function (t) { return t.trim().slice(0, 16); }).slice(0, 8);
-    }
-    var media = Array.isArray(e.media_urls) ? e.media_urls.filter(function (x) {
-      return typeof x === 'string' && /^data:image\//.test(x) && x.length < 500000;
-    }).slice(0, 2) : [];
-    var occurred = parseYMD(e.occurred_at) ? e.occurred_at : '';
-    var target = parseYMD(e.target_date) ? e.target_date : '';
-    if (type === 'countdown' && !target) return null;
-    if (type !== 'countdown' && !occurred) return null;
-    return {
-      id: typeof e.id === 'string' && e.id ? e.id : uid(),
-      user_id: typeof e.user_id === 'string' && e.user_id ? e.user_id : (state && state.userId ? state.userId : 'local'),
-      entry_type: type,
-      title: String(e.title == null ? '' : e.title).trim().slice(0, 60) || '未命名',
-      content: String(e.content == null ? '' : e.content).slice(0, 4000),
-      occurred_at: type === 'countdown' ? '' : occurred,
-      target_date: type === 'countdown' ? target : '',
-      repeat_yearly: type === 'elapsed' ? false : !!e.repeat_yearly,
-      media_urls: media,
-      emotion: String(e.emotion == null ? '' : e.emotion).trim().slice(0, 16),
-      tags: tags,
-      visibility: 'private',
-      converted_from: typeof e.converted_from === 'string' && e.converted_from ? e.converted_from : null,
-      created_at: typeof e.created_at === 'string' ? e.created_at : now,
-      updated_at: typeof e.updated_at === 'string' ? e.updated_at : now
-    };
-  }
-  function load() {
-    var st = { version: 1, userId: uid(), birthDate: '', entries: [] };
-    try {
-      var raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-      if (raw && typeof raw === 'object') {
-        st.userId = typeof raw.userId === 'string' && raw.userId ? raw.userId : st.userId;
-        st.birthDate = parseYMD(raw.birthDate) ? raw.birthDate : '';
-        if (Array.isArray(raw.entries)) {
-          var seen = {};
-          raw.entries.forEach(function (x) {
-            var e = normEntry(x);
-            if (e && !seen[e.id]) {
-              if (!e.user_id || e.user_id === 'local') e.user_id = st.userId;
-              seen[e.id] = true; st.entries.push(e);
-            }
-          });
-        }
-      }
-    } catch (e) {}
-    return st;
-  }
-  function save() {
-    try {
-      localStorage.setItem(LS_KEY, JSON.stringify(state));
-      return true;
-    } catch (e) {
-      toast('保存失败：本地存储空间不足或被禁用，请减少配图后重试', 'error');
-      return false;
+    state.entries = rows.map(function (r) {
+      return Object.assign({}, r, {
+        media_urls: parseJsonArr(r.media_urls),
+        tags: parseJsonArr(r.tags),
+        repeat_yearly: !!r.repeat_yearly,
+        is_shared: !!r.is_shared
+      });
+    });
+    if (ui.scope === 'self') {
+      state.ownerName = '我'; state.ownerConsent = true;
+      var prof = await VoiceDB.getPersonaProfile(ui.ownerPersonaId);
+      state.birthDate = (prof && prof.birth_date) || '';
+    } else {
+      state.birthDate = '';
+      var op = await VoiceDB.getPersona(ui.ownerPersonaId);
+      state.ownerName = op ? op.display_name : '';
+      state.ownerConsent = !!(op && op.consent_confirmed === 1);
     }
   }
-
-  /* ---------------- 计算 ---------------- */
   function getEntry(id) {
     for (var i = 0; i < state.entries.length; i++) if (state.entries[i].id === id) return state.entries[i];
     return null;
@@ -248,19 +196,19 @@
     var e = x.e, info = x.info;
     var dayTxt = info.days === 0 ? '今天' : String(info.days);
     var unit = info.days === 0 ? '' : '<span class="lm-unit">天</span>';
-    var label = info.days === 0 ? '就是今天' : ('距「' + esc(e.title) + '」还有');
-    var sub = info.anniversary ? ('每年 ' + fmtMD(e.occurred_at)) : (info.repeat ? ('每年 ' + fmtMD(e.target_date)) : fmtCN(e.target_date));
-    if (e.entry_type === 'event' && info.anniversary) sub = '每年 ' + fmtMD(e.occurred_at);
+    var label = info.days === 0 ? '就是今天' : '距还有';
+    var sub = (info.anniversary || info.repeat) ? ('每年 ' + TimeFmt.formatAbs(e.entry_type === 'event' ? e.occurred_at : e.target_date, 'md') + ' · 下次 ' + fmtDate(info.targetDate)) : fmtDate(info.targetDate);
     return '<button type="button" class="lm-hero-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
       '<div class="lm-hero-ring">' + ring(info.progress) +
       '<div class="lm-ring-center"><b>' + dayTxt + '</b>' + unit + '</div></div>' +
       '<div class="lm-hero-info"><div class="lm-hero-title">' + esc(e.title) + '</div>' +
       '<div class="lm-hero-label">' + label + '</div>' +
-      '<div class="lm-hero-sub">' + esc(sub) + ' · 目标 ' + esc(fmtYMDShort(info.targetDate)) + '</div>' +
+      '<div class="lm-hero-sub">' + esc(sub) + '</div>' +
       '<div class="lm-hero-kind">' + (info.anniversary ? '纪念日（每年重复）' : (info.repeat ? '倒计时（每年重复）' : '倒计时')) + '</div></div>' +
       '</button>';
   }
   function renderBirthCard() {
+    if (ui.scope !== 'self') return '';
     var today = todayStr();
     var b = state.birthDate;
     if (b && parseYMD(b)) {
@@ -270,7 +218,7 @@
       return '<div class="lm-birth-card">' +
         '<div class="lm-birth-left"><div class="lm-birth-kicker">出生至今</div>' +
         '<div class="lm-birth-days"><b>' + Math.max(0, days) + '</b><span>天</span></div>' +
-        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 今年已过 ' + Math.round(pct * 100) + '%</div></div>' +
+        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 今年已过 ' + Math.round(pct * 100) + '%' + (fmtCurrent() === 'scifi' ? ' · ' + esc(TimeFmt.scifiSpan(b, today)) : '') + '</div></div>' +
         '<div class="lm-birth-right">' + ring(pct) + '</div>' +
         '<button type="button" class="lm-mini-link" data-action="open-birth">修改</button></div>';
     }
@@ -317,7 +265,7 @@
         h += '<button type="button" class="lm-elapsed-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
           '<div class="lm-elapsed-main"><div class="lm-row-title">' + esc(e.title) + '</div>' +
           '<div class="lm-row-sub">起点 ' + esc(fmtCN(e.occurred_at)) + '</div></div>' +
-          '<div class="lm-elapsed-num">' + (isFuture ? ('还有 ' + (-d) + ' 天开始') : ('<b>' + d + '</b><span>天</span>')) + '</div></button>';
+          '<div class="lm-elapsed-num">' + (isFuture ? ('距开始还有 ' + (-d) + ' 天') : ('<span class="lm-rel-prefix">已过去</span> <b>' + d + '</b><span>天</span>')) + '</div></button>';
       });
       h += '</div></section>';
     }
@@ -373,24 +321,22 @@
     var e = it.e, today = todayStr();
     var badges = [];
     var mainDate = it.date;
-    var extra = '';
-    var d = daysBetween(today, it.date);
+    var extra = relativePhrase(mainDate, today);
+    var dateText = TimeFmt.formatDate(mainDate, fmtCurrent(), today);
+    var rel = relativePhrase(mainDate, today);
     if (it.kind === 'event') {
       badges.push(it.future ? '计划 / 心愿' : '人生事件');
-      if (e.repeat_yearly) {
-        badges.push('每年重复');
-        var nx = nextOccurrence(e.occurred_at);
-        if (nx) extra = nx.days === 0 ? '就是今天' : ('距下次 ' + nx.days + ' 天');
-      }
-      if (it.future) extra = d > 0 ? ('还有 ' + d + ' 天') : '今天';
+      if (e.repeat_yearly) badges.push('每年重复');
+      extra = rel;
     } else if (it.kind === 'elapsed') {
-      badges.push('正计时起点');
-      var ed = elapsedDays(e);
-      extra = ed == null ? '' : (ed < 0 ? ('还有 ' + (-ed) + ' 天开始') : ('至今 ' + ed + ' 天'));
+      badges.push('正计时');
+      extra = rel;
     } else if (it.kind === 'countdown') {
-      badges.push(e.repeat_yearly ? '每年重复倒计时' : '倒计时目标');
-      if (it.info) extra = it.info.days === 0 ? '就是今天' : (it.info.days > 0 ? ('还有 ' + it.info.days + ' 天') : ('已到期 ' + Math.abs(it.info.days) + ' 天'));
+      badges.push(e.repeat_yearly ? '每年重复倒计时' : '倒计时');
+      extra = rel;
     }
+    if (e.is_shared) badges.push('共同经历');
+    if (e.detached_note) badges.push('有备注');
     var media = '';
     if (e.media_urls && e.media_urls.length) {
       media = '<div class="lm-card-media"><img src="' + esc(e.media_urls[0]) + '" alt="配图" loading="lazy"></div>';
@@ -399,7 +345,7 @@
     if (e.emotion) meta += '<span class="lm-chip">' + esc(e.emotion) + '</span>';
     (e.tags || []).slice(0, 4).forEach(function (t) { meta += '<span class="lm-tag">#' + esc(t) + '</span>'; });
     return '<button type="button" class="lm-tl-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
-      '<div class="lm-tl-date">' + esc(fmtMD(mainDate)) + (e.repeat_yearly ? '<span>每年</span>' : '') + '</div>' +
+      '<div class="lm-tl-date">' + esc(dateText) + (e.repeat_yearly ? '<span>每年</span>' : '') + '</div>' +
       '<div class="lm-tl-body"><div class="lm-tl-badges">' + badges.map(function (b) { return '<span class="lm-badge">' + esc(b) + '</span>'; }).join('') +
       (extra ? '<span class="lm-tl-extra">' + esc(extra) + '</span>' : '') + '</div>' +
       '<div class="lm-tl-title">' + esc(e.title) + '</div>' +
@@ -452,30 +398,25 @@
       var unit = info.overdue || info.days === 0 ? '' : '<span class="lm-unit">天</span>';
       return '<div class="lm-detail-hero"><div class="lm-detail-ring">' + ring(info.progress) +
         '<div class="lm-detail-hero-center"><b>' + num + '</b>' + unit + '</div></div>' +
-        '<div class="lm-detail-hero-sub">' + (info.overdue ? ('已到期 ' + Math.abs(info.days) + ' 天') : (info.days === 0 ? '就是今天' : ('距离目标还有 ' + info.days + ' 天'))) + '</div>' +
+        '<div class="lm-detail-hero-sub">' + (info.overdue ? ('已到期 ' + Math.abs(info.days) + ' 天') : (info.days === 0 ? '就是今天' : ('距还有 ' + info.days + ' 天'))) + '</div>' +
         '<div class="lm-detail-hero-date">目标 ' + esc(fmtCN(info.targetDate)) + (info.repeat ? ' · 每年重复' : '') + '</div></div>';
     }
     if (e.entry_type === 'elapsed') {
       var d = elapsedDays(e);
       var isFuture = d < 0;
       return '<div class="lm-detail-hero plain"><div class="lm-detail-elapsed"><b>' + (isFuture ? '还有 ' + (-d) + ' 天' : d) + '</b>' + (isFuture ? '' : '<span>天</span>') + '</div>' +
-        '<div class="lm-detail-hero-sub">' + (isFuture ? '尚未到起点' : '从起点至今') + '</div>' +
+        '<div class="lm-detail-hero-sub">' + (isFuture ? ('距还有 ' + (-d) + ' 天到起点') : ('已过去 ' + d + ' 天' + (fmtCurrent() === 'scifi' ? ' · ' + esc(TimeFmt.scifiSpan(e.occurred_at, today)) : ''))) + '</div>' +
         '<div class="lm-detail-hero-date">起点 ' + esc(fmtCN(e.occurred_at)) + '</div></div>';
     }
     // event
     var p = parseYMD(e.occurred_at);
     var dd = daysBetween(today, e.occurred_at);
-    var sub = '人生事件';
-    if (dd != null) {
-      if (dd > 0) sub = '未来计划' + (dd === 0 ? '' : ' · 还有 ' + dd + ' 天');
-      else if (dd === 0) sub = '就是今天';
-      else sub = '过去的记录 · ' + (-dd) + ' 天前';
-    }
+    var sub = dd == null ? '人生事件' : (dd > 0 ? ('未来计划 · 距还有 ' + dd + ' 天') : (dd === 0 ? '就是今天' : ('已过去 ' + (-dd) + ' 天')));
     if (e.repeat_yearly) {
       var nx = nextOccurrence(e.occurred_at);
       if (nx) sub += ' · 每年重复' + (nx.days === 0 ? ' · 就是今天' : ' · 距下次 ' + nx.days + ' 天');
     }
-    return '<div class="lm-detail-hero date"><div class="lm-detail-date">' + (p ? (p.m + '月' + p.d + '日') : '') + '<span>' + (p ? p.y + '年' : '') + '</span></div>' +
+    return '<div class="lm-detail-hero date"><div class="lm-detail-date">' + esc(fmtDate(e.occurred_at)) + '</div>' +
       '<div class="lm-detail-hero-sub">' + esc(sub) + '</div></div>';
   }
   function renderDetail() {
@@ -492,10 +433,11 @@
     var h = '';
     h += '<div class="lm-subhead"><button type="button" class="lm-back" data-action="back">‹ 返回</button>' +
       '<div class="lm-subhead-actions"><button type="button" class="lm-btn tiny ghost" data-action="edit" data-id="' + esc(e.id) + '">编辑</button>' +
-      '<button type="button" class="lm-btn tiny danger" data-action="ask-delete" data-id="' + esc(e.id) + '">删除</button></div></div>';
+      '<button type="button" class="lm-btn tiny danger" data-action="ask-delete" data-id="' + esc(e.id) + '">' + ((ui.scope === 'other' && e.owner_persona_id === state.selfId) ? '解除共同经历' : '删除') + '</button></div></div>';
     h += renderDetailHero(e);
     h += '<div class="lm-detail-card">';
     h += '<div class="lm-detail-badges"><span class="lm-badge accent">' + esc(typeLabel) + '</span>' +
+      (e.is_shared ? '<span class="lm-badge">共同经历</span>' : '') +
       (e.converted_from ? '<span class="lm-badge">由倒计时转为事件</span>' : '') +
       (e.converted_from ? (source ? '<button type="button" class="lm-inline-link" data-action="open-entry" data-id="' + esc(source.id) + '">查看原倒计时</button>' : '<span class="lm-mini-note">原倒计时记录已删除</span>') : '') +
       '</div>';
@@ -504,6 +446,7 @@
       (e.repeat_yearly && e.entry_type !== 'elapsed' ? ' · 每年重复' : '') + '</div>';
     if (e.content) h += '<div class="lm-detail-content">' + esc(e.content) + '</div>';
     h += media;
+    if (e.detached_note) h += '<div class="lm-hint">备注：' + esc(e.detached_note) + '</div>';
     if (e.emotion || tags) h += '<div class="lm-meta">' + (e.emotion ? '<span class="lm-chip">' + esc(e.emotion) + '</span>' : '') + tags + '</div>';
     h += '<div class="lm-detail-meta">仅本机 · 私有　·　创建于 ' + esc(String(e.created_at || '').slice(0, 10)) + (e.updated_at && e.updated_at !== e.created_at ? '　·　更新于 ' + esc(String(e.updated_at).slice(0, 10)) : '') + '</div>';
     if (e.entry_type === 'countdown') {
@@ -523,13 +466,18 @@
   function blankDraft() {
     return {
       id: null, entry_type: 'event', title: '', content: '', occurred_at: todayStr(), target_date: '',
-      repeat_yearly: false, media_urls: [], emotion: '', tags: [], created_at: '', updated_at: '', converted_from: null
+      repeat_yearly: false, media_urls: [], emotion: '', tags: [], created_at: '', updated_at: '', converted_from: null,
+      shareMine: false
     };
   }
   function openEdit(id) {
     if (id) {
       var e = getEntry(id); if (!e) return;
-      ui.draft = Object.assign({}, e, { media_urls: e.media_urls.slice(), tags: e.tags.slice() });
+      ui.draft = Object.assign({}, e, {
+        media_urls: e.media_urls.slice(), tags: e.tags.slice(),
+        shareIds: (state.shareMap[e.id] || []).slice(),
+        shareMine: !!state.selfId && e.owner_persona_id === state.selfId
+      });
       ui.id = id;
     } else {
       ui.draft = blankDraft();
@@ -562,6 +510,27 @@
     if (type !== 'elapsed') {
       h += '<label class="lm-check"><input id="lmRepeat" type="checkbox"' + (d.repeat_yearly ? ' checked' : '') + '><span>每年重复（生日 / 相识日 / 纪念日）</span></label>';
     }
+    // P1 共同经历选择
+    if (ui.scope === 'self') {
+      var others = state.personas.filter(function (p) { return p.kind !== 'self'; });
+      var linkedIds = d.shareIds || [];
+      h += '<div class="lm-field"><label>共同经历 <span class="lm-optional">（可选，勾选与谁一起经历）</span></label>';
+      if (!others.length) {
+        h += '<div class="lm-hint">还没有「别人」人物档案。可在「别人」页添加并在对方授权后勾选一起经历。</div>';
+      } else {
+        h += '<div class="lm-share-pick">' + others.map(function (op) {
+          var authed = op.consent_confirmed === 1;
+          var checked = linkedIds.indexOf(op.id) >= 0;
+          var disabled = !authed && !checked;
+          return '<label class="lm-check"><input type="checkbox" name="lmShare" value="' + esc(op.id) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '><span>' + esc(op.display_name) + '（' + (op.kind === 'other_real' ? '真人' : 'AI') + (authed ? '' : ' · 授权已撤销') + '）</span></label>';
+        }).join('') + '</div>';
+      }
+      h += '<div class="lm-hint">共同经历只保存一条主记录（在我的名下），双方看到同一条；取消勾选或对方删除只解除关联，不自动生成备注，不复制两份；未授权人物不能被勾选。</div></div>';
+    } else {
+      var blockedShare = !state.ownerConsent && !d.shareMine;
+      h += '<div class="lm-field"><label class="lm-check"><input type="checkbox" id="lmShareMine"' + (d.shareMine ? ' checked' : '') + (blockedShare ? ' disabled' : '') + '><span>同时记入我的（共同经历）</span></label>' +
+        '<div class="lm-hint">勾选后主记录保存在「我」名下并关联到当前人物，两边看到同一条；取消勾选或删除只解除关联，保留我的侧记录，不自动生成备注。' + (blockedShare ? ' 当前人物授权已撤销，不能新增关联。' : '') + '</div></div>';
+    }
     h += '<div class="lm-field"><label for="lmContent">心得 / 记录 <span class="lm-optional">（可不填）</span></label><textarea id="lmContent" class="lm-textarea" rows="4" maxlength="4000" placeholder="写几句当时的感受，或想对未来的自己说的话…">' + esc(d.content) + '</textarea></div>';
     h += '<div class="lm-field-row"><div class="lm-field"><label for="lmEmotion">心情 <span class="lm-optional">（可不填）</span></label><input id="lmEmotion" class="lm-input" type="text" maxlength="16" placeholder="如：平静 / 开心 / 怀念" value="' + esc(d.emotion) + '"></div>' +
       '<div class="lm-field"><label for="lmTags">标签 <span class="lm-optional">（逗号分隔）</span></label><input id="lmTags" class="lm-input" type="text" maxlength="120" placeholder="如：旅行, 家人" value="' + esc((d.tags || []).join('，')) + '"></div></div>';
@@ -589,6 +558,14 @@
     var tg = root.querySelector('#lmTags'); if (tg) {
       d.tags = String(tg.value || '').split(/[,，、;；\s]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8);
     }
+    if (ui.scope === 'self') {
+      var arr = [];
+      Array.prototype.forEach.call(root.querySelectorAll('input[name="lmShare"]'), function (inp) { if (inp.checked) arr.push(inp.value); });
+      d.shareIds = arr;
+    } else {
+      var sm = root.querySelector('#lmShareMine');
+      if (sm) d.shareMine = !!sm.checked;
+    }
   }
   function setType(t) {
     if (!ui.draft || ['countdown', 'elapsed', 'event'].indexOf(t) < 0) return;
@@ -601,7 +578,7 @@
     if (t === 'elapsed') d.repeat_yearly = false;
     render();
   }
-  function saveEntry() {
+  async function saveEntry() {
     collectForm();
     var d = ui.draft; if (!d) return;
     var title = String(d.title || '').trim();
@@ -609,43 +586,66 @@
     var dateVal = d.entry_type === 'countdown' ? d.target_date : d.occurred_at;
     if (!parseYMD(dateVal)) { toast('请选择有效的' + (d.entry_type === 'countdown' ? '目标日期' : d.entry_type === 'elapsed' ? '起点日期' : '发生日期'), 'error'); return; }
     var now = nowISO();
-    if (d.id) {
-      var e = getEntry(d.id);
-      if (!e) { toast('记录不存在，可能已被删除', 'error'); ui.screen = 'home'; render(); return; }
-      e.entry_type = d.entry_type;
-      if (d.entry_type === 'countdown') { e.target_date = d.target_date; e.occurred_at = ''; }
-      else { e.occurred_at = d.occurred_at; e.target_date = ''; }
-      e.repeat_yearly = d.entry_type === 'elapsed' ? false : !!d.repeat_yearly;
-      e.title = title.slice(0, 60);
-      e.content = String(d.content || '').slice(0, 4000);
-      e.media_urls = (d.media_urls || []).slice(0, 2);
-      e.emotion = String(d.emotion || '').trim().slice(0, 16);
-      e.tags = (d.tags || []).slice(0, 8);
-      e.updated_at = now;
-      if (!save()) return;
-      ui.id = e.id; ui.screen = 'detail';
-      toast('已保存修改', 'ok');
-      render(); scrollLifeTop();
-      return;
-    }
-    var ne = normEntry({
-      id: uid(), user_id: state.userId, entry_type: d.entry_type, title: title.slice(0, 60),
+    var isOtherScope = ui.scope === 'other';
+    var wasSharedMain = isOtherScope && !!d.id && d.owner_persona_id === state.selfId;
+    var shareMine = isOtherScope && !!d.shareMine;
+    var ownerId;
+    if (!isOtherScope) ownerId = state.ownerPersonaId;
+    else if (shareMine || wasSharedMain) ownerId = state.selfId;
+    else ownerId = d.id ? d.owner_persona_id : state.ownerPersonaId;
+    var payload = {
+      id: d.id || undefined,
+      owner_persona_id: ownerId,
+      entry_type: d.entry_type,
+      title: title.slice(0, 60),
       content: String(d.content || '').slice(0, 4000),
-      occurred_at: d.entry_type === 'countdown' ? '' : d.occurred_at,
-      target_date: d.entry_type === 'countdown' ? d.target_date : '',
+      occurred_at: d.entry_type === 'countdown' ? null : d.occurred_at,
+      target_date: d.entry_type === 'countdown' ? d.target_date : null,
       repeat_yearly: d.entry_type === 'elapsed' ? false : !!d.repeat_yearly,
-      media_urls: (d.media_urls || []).slice(0, 2), emotion: String(d.emotion || '').trim().slice(0, 16),
-      tags: (d.tags || []).slice(0, 8), visibility: 'private', converted_from: null,
-      created_at: now, updated_at: now
-    });
-    if (!ne) { toast('内容无效，请检查后重试', 'error'); return; }
-    state.entries.push(ne);
-    if (!save()) { state.entries.pop(); return; }
-    ui.id = ne.id; ui.screen = 'detail';
-    toast('已保存', 'ok');
-    render(); scrollLifeTop();
+      media_urls: (d.media_urls || []).slice(0, 2),
+      emotion: String(d.emotion || '').trim().slice(0, 16),
+      tags: (d.tags || []).slice(0, 8),
+      visibility: 'private',
+      converted_from: d.converted_from || null,
+      is_shared: d.is_shared ? 1 : 0,
+      detached_note: d.detached_note || null,
+      created_at: d.created_at || now
+    };
+    try {
+      var saved = await VoiceDB.saveLifeEntry(payload);
+      if (!isOtherScope) {
+        await VoiceDB.syncSharedParticipants('life_entry', saved.id, d.shareIds || []);
+        await reloadData(); emitDataChanged();
+        ui.id = saved.id; ui.screen = 'detail';
+        toast(d.id ? '已保存修改' : '已保存', 'ok');
+        render(); scrollLifeTop();
+      } else if (wasSharedMain && !shareMine) {
+        await VoiceDB.removeSharedLink('life_entry', saved.id, state.ownerPersonaId);
+        try { await VoiceDB.logDeletion('shared_unlink', saved.id); } catch (e) {}
+        await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
+        ui.id = null; ui.screen = 'home';
+        toast('已解除共同经历关联，我的侧记录仍保留', 'ok');
+        render(); scrollLifeTop();
+      } else if (shareMine) {
+        var links = await VoiceDB.listLinksForTarget('life_entry', saved.id);
+        var pids = (links || []).filter(function (l) { return l.role === 'participant'; }).map(function (l) { return l.persona_id; });
+        if (pids.indexOf(state.ownerPersonaId) < 0) pids.push(state.ownerPersonaId);
+        await VoiceDB.syncSharedParticipants('life_entry', saved.id, pids);
+        await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
+        ui.id = saved.id; ui.screen = 'detail';
+        toast('已同时记入我的，成为共同经历', 'ok');
+        render(); scrollLifeTop();
+      } else {
+        await reloadData(); emitDataChanged();
+        ui.id = saved.id; ui.screen = 'detail';
+        toast(d.id ? '已保存修改' : '已保存', 'ok');
+        render(); scrollLifeTop();
+      }
+    } catch (err) {
+      toast('保存失败：' + ((err && err.message) || err), 'error');
+    }
   }
-  function convertCountdown(id) {
+  async function convertCountdown(id) {
     var e = getEntry(id);
     if (!e || e.entry_type !== 'countdown') return;
     if (linkedEventFor(e.id)) { toast('这个倒计时已经转为事件了'); ui.id = e.id; ui.screen = 'detail'; render(); return; }
@@ -656,29 +656,52 @@
     }
     if (!parseYMD(when)) { toast('目标日期无效，无法转换', 'error'); return; }
     var now = nowISO();
-    var ev = normEntry({
-      id: uid(), user_id: state.userId, entry_type: 'event', title: e.title, content: e.content,
-      occurred_at: when, target_date: '', repeat_yearly: !!e.repeat_yearly,
+    var ev = {
+      id: uid(), owner_persona_id: e.owner_persona_id, entry_type: 'event', title: e.title, content: e.content,
+      occurred_at: when, target_date: null, repeat_yearly: !!e.repeat_yearly,
       media_urls: (e.media_urls || []).slice(0, 2), emotion: e.emotion,
       tags: (e.tags || []).slice(0, 8), visibility: 'private', converted_from: e.id,
-      created_at: now, updated_at: now
-    });
-    if (!ev) { toast('转换失败：数据无效', 'error'); return; }
-    state.entries.push(ev);
-    if (!save()) { state.entries.pop(); return; }
-    ui.id = ev.id; ui.screen = 'detail';
-    toast('已转为人生事件，原倒计时记录已保留', 'ok');
-    render(); scrollLifeTop();
+      is_shared: e.is_shared ? 1 : 0, detached_note: null, created_at: now
+    };
+    try {
+      await VoiceDB.saveLifeEntry(ev);
+      try {
+        if (ev.owner_persona_id === state.selfId) {
+          var srcLinks = await VoiceDB.listLinksForTarget('life_entry', e.id);
+          var pids = (srcLinks || []).filter(function (l) { return l.role === 'participant'; }).map(function (l) { return l.persona_id; });
+          if (pids.length) await VoiceDB.syncSharedParticipants('life_entry', ev.id, pids);
+        }
+      } catch (e2) {}
+      await reloadData();
+      emitDataChanged();
+      ui.id = ev.id; ui.screen = 'detail';
+      toast('已转为人生事件，原倒计时记录已保留', 'ok');
+      render(); scrollLifeTop();
+    } catch (err) {
+      toast('转换失败：' + ((err && err.message) || err), 'error');
+    }
   }
-  function deleteEntry(id) {
-    var idx = -1;
-    for (var i = 0; i < state.entries.length; i++) if (state.entries[i].id === id) { idx = i; break; }
-    if (idx < 0) return;
-    var removed = state.entries.splice(idx, 1)[0];
-    if (!save()) { state.entries.splice(idx, 0, removed); return; }
-    ui.screen = 'home'; ui.id = null;
-    toast('已删除', 'ok');
-    render(); scrollLifeTop();
+  async function deleteEntry(id) {
+    try {
+      var cur = getEntry(id);
+      if (ui.scope === 'other' && cur && cur.owner_persona_id === state.selfId) {
+        await VoiceDB.removeSharedLink('life_entry', id, state.ownerPersonaId);
+        try { await VoiceDB.logDeletion('shared_unlink', id); } catch (e) {}
+        await reloadData(); emitDataChanged(); emitDataChanged(state.selfId);
+        ui.screen = 'home'; ui.id = null;
+        toast('已解除共同经历关联，我的侧记录仍保留', 'ok');
+        render(); scrollLifeTop();
+        return;
+      }
+      await VoiceDB.deleteLifeEntry(id);
+      await reloadData();
+      emitDataChanged(); emitDataChanged(state.selfId);
+      ui.screen = 'home'; ui.id = null;
+      toast('已删除', 'ok');
+      render(); scrollLifeTop();
+    } catch (err) {
+      toast('删除失败：' + ((err && err.message) || err), 'error');
+    }
   }
 
   /* ---------------- 图片 ---------------- */
@@ -741,13 +764,17 @@
   /* ---------------- 渲染入口 ---------------- */
   function renderHome() {
     var h = '';
-    h += '<div class="lm-head"><div><h2>人生时间表</h2><p class="lm-sub">关于你自己 · 仅本机私有</p></div>' +
-      '<button type="button" class="lm-btn primary" data-action="new">＋ 新建</button></div>';
+    var isSelf = ui.scope === 'self';
+    var title = isSelf ? '人生时间表' : (esc(state.ownerName) + '的时间表');
+    var sub = isSelf ? '关于你自己 · 仅本机私有' : ('关于「' + esc(state.ownerName || '该人物') + '」· 仅本机私有');
+    h += '<div class="lm-head"><div><h2>' + title + '</h2><p class="lm-sub">' + sub + '</p></div>' +
+      '<button type="button" class="lm-btn primary" data-action="new"' + (!isSelf && !state.ownerConsent ? ' disabled' : '') + '>＋ 新建</button></div>';
+    if (!isSelf && !state.ownerConsent) h += '<div class="lm-empty small">该人物授权已撤销：不能新增或编辑记录；既有记录保留，但不参与任何注入/使用。</div>';
     h += '<div class="lm-segbar" role="tablist">' +
       '<button type="button" class="lm-seg' + (ui.view === 'countdown' ? ' active' : '') + '" data-action="view" data-view="countdown">倒计时</button>' +
       '<button type="button" class="lm-seg' + (ui.view === 'timeline' ? ' active' : '') + '" data-action="view" data-view="timeline">时间线</button></div>';
     h += ui.view === 'timeline' ? renderTimelineView() : renderCountdownView();
-    h += '<div class="lm-foot"><button type="button" class="lm-btn link danger" data-action="ask-clear-all">清空时间表数据</button></div>';
+    h += '<div class="lm-foot"><button type="button" class="lm-btn link danger" data-action="ask-clear-all">' + (isSelf ? '清空我的时间表' : '清空 TA 的时间表') + '</button></div>';
     return h;
   }
   function renderModals() {
@@ -770,13 +797,13 @@
     return h;
   }
   function render() {
-    if (!root) root = document.getElementById('lifeApp');
     if (!root) return;
     var body;
     if (ui.screen === 'detail') body = renderDetail();
     else if (ui.screen === 'edit') body = renderEdit();
     else body = renderHome();
-    root.innerHTML = '<div class="lm-module">' + body + '</div>' + renderModals();
+    var cls = 'lm-module' + (ui.theme === 'scifi' ? ' lm-scifi' : '');
+    root.innerHTML = '<div class="' + cls + '">' + body + '</div>' + renderModals();
   }
 
   /* ---------------- 事件委托 ---------------- */
@@ -789,21 +816,26 @@
       return;
     }
     if (action === 'view') { ui.view = el.dataset.view === 'timeline' ? 'timeline' : 'countdown'; render(); return; }
-    if (action === 'new') { openEdit(null); return; }
+    if (action === 'new') { if (ui.scope !== 'self' && !state.ownerConsent) { toast('该人物授权已撤销，请先重新授权或只查看记录', 'error'); return; } openEdit(null); return; }
     if (action === 'open-entry') { var id = el.dataset.id; if (id && getEntry(id)) { ui.id = id; ui.screen = 'detail'; render(); scrollLifeTop(); } return; }
     if (action === 'back') {
       if (ui.screen === 'edit') { ui.screen = ui.id ? 'detail' : 'home'; collectForm(); render(); }
       else { ui.screen = 'home'; ui.id = null; render(); }
       scrollLifeTop(); return;
     }
-    if (action === 'edit') { openEdit(el.dataset.id); return; }
+    if (action === 'edit') { if (ui.scope !== 'self' && !state.ownerConsent) { toast('该人物授权已撤销，不能编辑记录', 'error'); return; } openEdit(el.dataset.id); return; }
     if (action === 'ask-delete') {
       var did = el.dataset.id; var de = getEntry(did); if (!de) return;
-      askConfirm('删除这条记录？', '删除后无法恢复。' + (de.entry_type === 'countdown' ? '（如果它已转为事件，转换后的事件不会被一起删除。）' : ''), '删除', function () { deleteEntry(did); });
+      var sharedMineInOther = ui.scope === 'other' && de.owner_persona_id === state.selfId;
+      if (sharedMineInOther) {
+        askConfirm('解除共同经历关联？', '记录主档归属于「我」。解除后只从当前人物档案中移除关联，我的侧记录仍保留，不自动生成备注。', '解除关联', function () { void deleteEntry(did); });
+      } else {
+        askConfirm('删除这条记录？', '删除后无法恢复。' + (de.entry_type === 'countdown' ? '（如果它已转为事件，转换后的事件不会被一起删除。）' : ''), '删除', function () { void deleteEntry(did); });
+      }
       return;
     }
-    if (action === 'convert') { collectIfEdit(); convertCountdown(el.dataset.id); return; }
-    if (action === 'save') { saveEntry(); return; }
+    if (action === 'convert') { collectIfEdit(); void convertCountdown(el.dataset.id); return; }
+    if (action === 'save') { void saveEntry(); return; }
     if (action === 'set-type') { setType(el.dataset.type); return; }
     if (action === 'rm-media') {
       collectForm();
@@ -813,17 +845,26 @@
     }
     if (action === 'open-birth') { ui.birthOpen = true; render(); return; }
     if (action === 'close-birth') { ui.birthOpen = false; render(); return; }
-    if (action === 'clear-birth') { state.birthDate = ''; save(); ui.birthOpen = false; render(); return; }
+    if (action === 'clear-birth') {
+      VoiceDB.savePersonaProfile(state.ownerPersonaId, { birth_date: null }).then(function () { return reloadData(); }).then(function () {
+        ui.birthOpen = false; render();
+      }).catch(function (err) { toast('保存失败：' + ((err && err.message) || err), 'error'); });
+      return;
+    }
     if (action === 'save-birth') {
       var inp = root.querySelector('#lmBirthDate');
       var v = inp ? inp.value : '';
       if (!parseYMD(v)) { toast('请选择有效的出生日期', 'error'); return; }
       if (daysBetween(v, todayStr()) < 0) { toast('出生日期不能晚于今天', 'error'); return; }
-      state.birthDate = v; save(); ui.birthOpen = false; render(); return;
+      VoiceDB.savePersonaProfile(state.ownerPersonaId, { birth_date: v }).then(function () { return reloadData(); }).then(function () {
+        ui.birthOpen = false; toast('已保存出生日期', 'ok'); render();
+      }).catch(function (err) { toast('保存失败：' + ((err && err.message) || err), 'error'); });
+      return;
     }
+    if (action === 'retry-load') { void loadAndRender(); return; }
     if (action === 'ask-clear-all') {
-      askConfirm('清空时间表数据？', '将删除所有人生事件、倒计时、正计时、配图和出生日期，且无法恢复。', '全部清空', function () {
-        clearAll(false);
+      askConfirm('清空这份时间表？', '将删除当前人物的全部时间表记录（含配图）；已关联的共同经历会在我的侧解除关联并保留我的主记录，无法恢复。', '全部清空', function () {
+        void clearTimeline(false);
       });
       return;
     }
@@ -846,26 +887,57 @@
   }
 
   /* ---------------- 对外接口 ---------------- */
-  function clearAll(silent) {
-    state = { version: 1, userId: uid(), birthDate: '', entries: [] };
-    try { localStorage.removeItem(LS_KEY); } catch (e) {}
-    save();
-    ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
-    render();
-    if (!silent) toast('已清空时间表数据', 'ok');
+  async function clearTimeline(silent) {
+    try {
+      await VoiceDB.clearLifeEntriesForPersona(state.ownerPersonaId);
+      await reloadData();
+      emitDataChanged();
+      ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
+      render();
+      if (!silent) toast('已清空时间表数据', 'ok');
+    } catch (err) {
+      toast('清空失败：' + ((err && err.message) || err), 'error');
+    }
   }
-  function onShow() { render(); }
-  function init() {
-    if (ui.init) return;
-    root = document.getElementById('lifeApp');
+  async function loadAndRender() {
+    var token = ++mountSeq;
+    try {
+      await reloadData();
+      if (token !== mountSeq) return;
+      render();
+    } catch (err) {
+      if (token !== mountSeq) return;
+      if (root) root.innerHTML = '<div class="lm-module"><div class="lm-empty">加载失败：' + esc((err && err.message) || err) + '<br><button type="button" class="lm-btn tiny ghost" data-action="retry-load">重试</button></div></div>';
+    }
+  }
+  async function mount(el, opts) {
+    opts = opts || {};
+    if (el) root = el;
     if (!root) return;
-    ui.init = true;
-    root.addEventListener('click', onRootClick);
-    root.addEventListener('change', onRootChange);
-    render();
+    if (!root.__lmBound) {
+      root.addEventListener('click', onRootClick);
+      root.addEventListener('change', onRootChange);
+      root.__lmBound = true;
+    }
+    ui.ownerPersonaId = opts.ownerPersonaId || '';
+    ui.scope = opts.scope === 'self' ? 'self' : 'other';
+    ui.theme = opts.theme || (ui.scope === 'self' ? 'scifi' : 'normal');
+    ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
+    state.ownerPersonaId = ui.ownerPersonaId; state.scope = ui.scope;
+    try { ui.fmt = (await VoiceDB.getPreferences()).timeFormat || 'ymd'; } catch (e) { ui.fmt = 'ymd'; }
+    root.innerHTML = '<div class="lm-module' + (ui.theme === 'scifi' ? ' lm-scifi' : '') + '"><div class="lm-empty">加载中…</div></div>';
+    await loadAndRender();
   }
-  window.LifeModule = { init: init, clearAll: clearAll, onShow: onShow };
+  async function refresh() {
+    if (!root || !ui.ownerPersonaId) return;
+    try {
+      var prefs = await VoiceDB.getPreferences();
+      ui.fmt = prefs.timeFormat || 'ymd';
+      await reloadData();
+      if (ui.screen !== 'edit') render();
+    } catch (e) {}
+  }
+  function clearAll(silent) { return clearTimeline(silent); }
+  window.LifeModule = { mount: mount, refresh: refresh, clearAll: clearAll };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
 })();

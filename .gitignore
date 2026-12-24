@@ -1,53 +1,55 @@
-# Gradle files
+# Android / Gradle build outputs
 .gradle/
 build/
 .kotlin/
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
+out/
 captures/
 .externalNativeBuild/
 .cxx/
-*.aab
+*.class
+*.dex
 *.apk
+*.aab
+*.idsig
+*.ap_
 output-metadata.json
-
-# IntelliJ
-*.iml
-.idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
-
-# Keystore files
-*.jks
-*.keystore
-
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
 *.hprof
 
-# --- VoiceMate additions ---
-# 本地构建依赖与平台库
+# Local SDK / platform / toolchain files
+local.properties
 android.jar
-# 其他签名/密钥/环境变量文件
+*.jar
+
+# Keystores, signing material, credentials & tokens (never commit)
+*.jks
+*.keystore
 *.p12
 *.pem
 *.key
 *.p8
 *.bks
+*.p7b
+*.cer
+*.crt
 keystore.properties
 signing.properties
 .env
 .env.*
-# 本地测试音视频/媒体文件
+secrets.*
+*secret*
+*credential*
+*password*
+*apikey*
+*api-key*
+*token*
+.netrc
+.npmrc
+.pypirc
+id_rsa*
+id_ed25519*
+.ssh/
+
+# Audio / video recordings & sample media
 *.wav
 *.mp3
 *.m4a
@@ -60,9 +62,41 @@ signing.properties
 *.3gp
 *.mp4
 *.mov
-# 备份/临时文件
+*.mkv
+recordings/
+uploads/
+samples/
+
+# Local user data, databases, dumps & backups
+*.db
+*.sqlite
+*.sqlite3
+*.realm
+*.ldb
+localStorage*
+IndexedDB/
+*.backup
 *.bak
 *.bak-*
+*.bak.*
+*.orig
+*.swp
 *.tmp
+*.log
 *.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+.gz
+.cache/
+.tmp/
+.tmp-*/
+
+# IDE / OS
+.idea/
+*.iml
 .vscode/
+.DS_Store
+Thumbs.db
+google-services.json

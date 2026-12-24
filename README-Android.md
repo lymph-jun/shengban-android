@@ -1,6 +1,6 @@
 # 声伴 VoiceMate · Android 工程说明
 
-本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 1.1.0 / versionCode 3）的完整源码。
+本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.1.0 / versionCode 9）的完整源码。
 它是一个**内嵌 WebView 的 Android 应用**：界面与逻辑在 `assets/` 中（`index.html`、`css/`、`js/`），
 安装后从桌面图标独立运行，无需浏览器（只有调用语音/大模型 API 时才联网）。
 
@@ -128,3 +128,47 @@ bash build.sh                                  # 产出 ./VoiceMate.apk
 - 只填 DeepSeek 的 Key 只能文字聊天：DeepSeek API 不提供声音克隆、语音合成、语音识别。
 - 默认语音服务商为硅基流动（克隆上传通常免费，需实名认证；合成按字数计费），对话默认 DeepSeek。
 - 人生时间表与对话记忆的自动抽取仅在用户点击时调用已配置的大模型服务；生成候选后必须人工确认才保存。
+
+
+## v2.0.0-p0 重构（P0 已实现，2026-12-24）
+
+按《双主体赛博分身重构需求》P0-1 → P0-10 落地：
+
+- **底栏 4 页**：对话（顶部可保存当前对话对象，P3/P4 接入联动）/ 我的 / 别人 / 设置。原「声音」底栏取消：声音克隆/试听/预设入口迁入「我的 → 声音」；语音服务与 LLM 配置仍在「设置」。
+- **v2 数据层**（`assets/js/db.js`，IndexedDB `voicemate_v2`，测试库独立）：stores：persona、life_entry、memory_item、entry_persona_link、voice_profile、persona_profile、injection_log、deletion_log、extraction_pending（待确认队列预留）、meta。约束校验：other_* 必须授权且留 consent_at / consent_text_ver；is_public 恒 0；visibility 固定 private；删除/清空物理删除业务表、关联表、待确认队列、注入日志，仅保留 deletion_log 删除审计。
+- **迁移**（`assets/js/migrate.js`）：读取旧 localStorage 的 `voicemate_life_v1` / `voicemate_memory_v1` / `voicemate_v1.voices`，事务导入 v2 表（self persona、他者档案、记忆、时间表、voice_profile、birth_date、lastCall 等）；未授权人物跳过并保留旧键/提示；成功后删除旧 life/memory 键避免残留敏感数据；`meta.migration_v2_done` 保证幂等。真实设备从 v1.1.0 升级后实测数据保留（时间表、出生日期、人物、记忆、声音、聊天记录/设置均正常）。
+- **合规**：他人信息必须授权留痕（UI + 数据层双校验）；可撤销授权（撤销后不能新增/归属/使用该人物声音，既有数据不自动删除）；默认私有；支持删除人物（级联独立时间表/记忆/声音/待确认队列 + 写 deletion_log；可选是否一并删除共同经历；不勾选则保留我的侧主记录并解除关联，**不自动写 detached_note**）、清空我的/别人/全部（物理删除 + 审计）。
+- **共同经历结构**（P0 已就绪，UI 双向录入在 P1）：`entry_persona_link` 主记录只存一份（owner=self、participant=other，UNIQUE + 索引）；`addSharedLink/removeSharedLink/listSharedForPersona`；删除别人保留我的主记录、is_shared 归零、解绑、不自动生成备注；`detached_note` 仅用于用户手动备注/解绑备注，不参与任何注入。
+- **时间表**（`assets/js/life.js` 参数化 owner）：我的科幻时间表使用 `theme-scifi.css`（深空黑/暗紫底、霓虹青紫描边、玻璃拟态卡片、环形进度、星轨时间轴、等宽数字、克制无循环动画）；倒计时/时间线两视图；新建/编辑/删除；正计时/倒计时/人生事件；每年重复（2/29 平年按 2/28）；到期一键转事件保留原记录（converted_from）；配图压缩本地存储；未授权他者禁止新增/编辑。别人的时间表在人物档案「时间表」页签。
+- **时间格式**（`assets/js/timefmt.js`，全局唯一入口）：年月日 / 年月周天 / 年月 / 月日 / 仅天数 / 科幻紧凑（D+X / T-X / 02Y04M12D）；仅天数为「已过去 X 天 / 距还有 X 天」；设置里统一切换；卡片点击不切换；2/29 平年按 2/28。
+- **记忆**（`assets/js/memory.js` 重写）：我的记忆 / 他者记忆（独立）/ 未归属池（owner=NULL，不参与注入；可手动归属给已授权人物或删除/编辑）；手动录入、来源标记；删除物理删除 + 审计。自动抽取与待确认队列属 P3，本版不提供入口但已预留 `extraction_pending` store 并在删除/清空中处理。
+- **设置 v2**（`assets/js/settings-v2.js`）：时间显示格式、记忆注入开关（P3 生效，默认开）、清空我的/别人/全部、删除审计列表、迁移提示过滤。
+- **人物档案**（`assets/js/others.js` + `assets/js/persona.js`）：人物列表、新建/编辑（授权勾选必填）、授权留痕展示、撤销授权、删除人物（可选连同共同经历一起删）、人物档案页签：时间表 / 记忆 / 共同经历（P0 只读展示，P1 双向录入）/ 声音（P0 只读，P2 接入克隆）；未归属池入口在「别人」首页。
+- **新增/改动文件**：`assets/js/{constants,timefmt,ui,db,persona,migrate,admin,router,me,others,settings-v2}.js`、`assets/css/theme-scifi.css`、`assets/js/{app,life,memory}.js` 重构/挂接、`assets/index.html` 四页结构与声音入口迁移；`assets/js/api.js` 未改动，麦克风/VAD/通话主循环保持，原 19 项 API 测试通过。
+- **P0 之后（未做）**：P1 共同经历双向录入 UI/删除细节完善；P2 声音档案状态机与克隆 UI、降级；P3 注入（时间表+记忆+共同经历去重压缩 ≤400 字、超时静默降级、注入审计）与自动抽取待确认队列、归属分辨；P4 对话对象完整联动与声音绑定、可视化增强。
+
+
+## v2.1.0（P1–P4 完成，2026-12-25）
+
+- **P1 共同经历双向录入**：
+  - 我的时间表 / 我的记忆编辑页可勾选已授权人物「共同经历（一起经历）」；别人人物档案的时间表 / 记忆编辑页可勾选「同时记入我的（共同经历）」。
+  - 主记录只保存一份（owner=self，entry_persona_link 写 owner + participant），双方看到同一条；我的侧可更新参与者，别人侧取消勾选或删除仅解除关联、保留我的侧主记录，不自动写 detached_note；人物档案「共同经历」页签支持解除关联；解除关联写 deletion_log（scope=shared_unlink）；删除人物时保留我的侧记录并置 is_shared=0。
+  - 列表与计数包含共同经历；未授权人物不可勾选/不可建立关联（数据层双校验）。
+- **P2 声音档案状态机与降级**：
+  - voice_profile 扩展 name 字段；状态 pending → ready/failed，记录 updated_at / last_error；应用重启时未完成的 pending 自动标记 failed，避免卡死。
+  - 我的 → 声音 与 人物档案 → 声音 均接入声音档案面板：从已有克隆导入（他人导入需再次确认授权留痕）、录制/上传音频克隆（不保存录音到本机数据库，WAV 转换后仅上传服务商）、试听、绑定/解绑、删除（物理删除 + deletion_log）、失败重试。
+  - 克隆失败仅标记该档案 failed 与原因，不阻塞对话/通话；运行时按 绑定/最新 ready 档案 → 当前默认音色 → 文字降级；TTS 合成失败会标记档案 failed 并降级默认音色；缺少 API Key 不误标失败。
+  - 他人已撤销授权后不能新增、导入、试听、绑定，也不会被使用；声音绑定偏好保存在 preferences.personaVoiceBindings。
+- **P3 注入与自动抽取**：
+  - 新增 js/context.js：按当前对话对象（我的分身 / 别人）收集本人/对方独立与共同经历的时间表 + 记忆 + 共同经历；内容去重、按重要度/临近度排序，压缩上限 400 字；未归属记忆不注入；授权撤销对象不注入；读取失败或超过 250ms 静默降级为空文本，不阻塞聊天/通话。
+  - 每次聊天/通话请求前构建上下文并写入 injection_log（对象、模式 chat/call、状态 ok/empty/timeout/error/blocked/disabled、记忆与时间表数量、字数、耗时、text_hash）；关闭记忆注入开关后不注入也不写日志。设置页新增「注入审计」列表。
+  - 新增 js/extraction.js：对话后自动抽取记忆候选（默认开启，可在设置关闭以节省调用；60 秒冷却、至少 2 条新用户消息、1.8 秒防抖），也可在记忆面板点击「扫描最近对话」手动扫描当前对象。
+  - 只接受置信度 ≥0.75 且 source_quote 能在最近用户原话中匹配的候选；低置信度、无原话依据、解析失败、超时全部丢弃；不直接写入 memory_item，只进入 extraction_pending 待确认队列。
+  - 归属分辨：明确指向当前对象 / 我 / 已授权其他人物才归属；不确定的进入未归属（owner=NULL），不猜；指向已撤销或未授权人物的候选直接丢弃。记忆面板与未归属池展示待确认卡片，可修改归属后确认入库或拒绝（物理删除）；待确认在删除人物/清空别人/清空我/清空全部时按范围物理删除并遵守授权校验。
+- **P4 按对象联动与分对象聊天**：
+  - 新增 js/session.js 与 IndexedDB v2 升级（DB_VERSION=2，新增 chat_message store，旧库自动升级）：聊天记录按对话对象分别保存；旧版单数组聊天记录首次启动迁移到「我的分身」；切换对象时保存旧对象记录并加载新对象记录；删除/撤销人物时若为当前对象自动回退到我的分身。
+  - 聊天与通话按当前对象联动：头像/名字/系统提示词改为对象资料（我的分身使用设置里的人设名与描述；别人使用人物档案名称、关系和人物设定，明确 AI 分身身份，不假冒真人）；基座规则增加"不知道就说不知道、不要编造"。
+  - 声音联动：我的分身显式绑定声音档案后使用该档案，否则沿用设置里当前音色；别人优先绑定/最新 ready 声音档案，否则降级当前默认音色；合成失败降级默认音色或文字；已撤销人物声音不可用；对话选择器禁用撤销人物。
+  - 可视化增强：我的页新增分身概览统计（时间表/记忆/声音档案/共同经历/待确认数量）；别人人物卡片显示声音就绪状态；人物档案显示共同经历计数；聊天目标栏与设置审计可视化增强；保持科幻时间表主题与无循环动画。
+- **新增文件**：js/voiceprofiles.js、js/context.js、js/session.js、js/extraction.js；测试 test/v3-tests.html、test/voice-ui-test.html；db.js 升级到 IndexedDB v2（chat_message store + 新辅助方法）；app.js 增加 VoiceMateBridge 扩展与目标/上下文/降级挂接；main 语音服务与通话主循环保持。
+- **已知边界**：自动抽取需要配置大模型（与聊天共用），默认开启自动抽取会额外产生少量大模型调用（可在设置关闭自动抽取，保留手动扫描）；P0 计划中清空「我的」仍保留聊天记录与设置/API Key（清空别人会删除别人的聊天记录，清空全部会删除全部聊天记录）；未实现后台服务端，全部本机存储；录音/音频不写入数据库，克隆时仅实时上传到所选服务商。

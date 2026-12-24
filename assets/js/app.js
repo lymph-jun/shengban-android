@@ -133,6 +133,7 @@
   }
 
   var state = loadState();
+  var activeTarget = null;
   var saveTimer = null;
 
   function saveState() {
@@ -951,6 +952,14 @@
   function getCurrentVoice() {
     return state.voices.find(function (v) { return v.id === state.currentVoiceId; }) || null;
   }
+  function displayPersonaName() {
+    if (activeTarget && activeTarget.displayName) return activeTarget.displayName;
+    return String(state.settings.personaName || '').trim() || '小伴';
+  }
+  function effectiveVoice() {
+    if (activeTarget && activeTarget.voice) return activeTarget.voice;
+    return getCurrentVoice();
+  }
   function providerLabel(p) {
     return ({ siliconflow: '硅基流动', minimax: 'MiniMax', stepfun: 'StepFun', elevenlabs: 'ElevenLabs' })[p] || p;
   }
@@ -1116,17 +1125,29 @@
 
   function buildSystemPrompt(extraContext) {
     var s = state.settings;
-    var name = String(s.personaName || '').trim() || '小伴';
-    var desc = String(s.personaDesc || '').trim();
+    var name = displayPersonaName();
+    var isSelf = !activeTarget || activeTarget.isSelf;
+    var desc = (activeTarget && activeTarget.desc) ? activeTarget.desc : String(s.personaDesc || '').trim();
+    var relation = activeTarget && activeTarget.relation ? ('关系：' + activeTarget.relation + '。') : '';
+    var intro;
+    if (isSelf) {
+      intro = '你现在是「' + name + '」，是用户本人的赛博分身（基于用户明确提供的记忆与声音）。' + desc;
+    } else if (activeTarget && activeTarget.kind === 'other_real') {
+      intro = '你现在扮演「' + name + '」，' + relation + '是一个基于用户已获授权的资料与记忆构建的 AI 仿生分身，不是真人。' + desc;
+    } else {
+      intro = '你现在扮演「' + name + '」' + (relation ? '（' + relation.replace(/。$/, '') + '）' : '') + '，是一个 AI 分身角色。' + desc;
+    }
     var prompt = [
-      '你现在扮演「' + name + '」，是用户的 AI 语音伙伴。' + desc,
+      intro,
       '',
       '请遵守：',
       '1. 始终用第一人称、口语化、自然地和对方聊天，就像打电话一样。',
       '2. 回复要简短，通常 1~3 句话、不超过 80 个字；只有对方明确要求详细说明时才展开。',
       '3. 只输出可以直接朗读的纯文本，不要用 Markdown、列表、标题、表情符号或括号里的动作描写。',
-      '4. 如果对方问你是不是真人或 AI，请如实说明你是 AI 语音伙伴。',
-      '5. 用和对方相同的语言回复。'
+      '4. 如果对方问你是不是真人或 AI，请如实说明你是 AI 分身，不要假冒真人。',
+      '5. 用和对方相同的语言回复。',
+      '6. 只能依据对话历史和下方提供的已知记录回答；不知道、没有记录或不确定时，直接说不知道/不记得，不要编造。',
+      '7. 不要替用户或他人编造新的经历、关系或承诺。'
     ].join('\n');
     if (extraContext) prompt += '\n\n' + String(extraContext);
     return prompt;
@@ -1145,6 +1166,7 @@
     state.messages.push(m);
     if (state.messages.length > 200) state.messages = state.messages.slice(-200);
     saveState();
+    try { if (window.VoiceSession && typeof VoiceSession.onMessagesChanged === 'function') VoiceSession.onMessagesChanged(role, state.messages); } catch (e) {}
     return m;
   }
 
@@ -1157,7 +1179,7 @@
     row.className = 'msg-row ' + (isUser ? 'user' : 'assistant');
     var avatar = document.createElement('div');
     avatar.className = 'msg-avatar';
-    avatar.textContent = isUser ? '我' : initialOf(state.settings.personaName || '伴');
+    avatar.textContent = isUser ? '我' : initialOf(displayPersonaName());
     var body = document.createElement('div');
     body.className = 'msg-body';
     var bubble = document.createElement('div');
@@ -1184,8 +1206,8 @@
     var list = $('#chatList'); if (!list) return;
     list.innerHTML = '';
     if (!state.messages.length) {
-      var v = getCurrentVoice();
-      var name = String(state.settings.personaName || '').trim() || '小伴';
+      var v = effectiveVoice();
+      var name = displayPersonaName();
       var text = '我是' + name + '，' + (v ? '会用「' + v.name + '」的声音' : '') + '和你聊天。点右上角「通话」可以直接语音对话；也可以点输入框左边的麦克风说话，或直接打字。';
       list.appendChild(makeMsgRow({ id: '', role: 'assistant', content: text }, { welcome: true }));
       return;
@@ -1198,7 +1220,7 @@
     var list = $('#chatList'); if (!list) return;
     var row = document.createElement('div');
     row.className = 'msg-row assistant typing';
-    var av = document.createElement('div'); av.className = 'msg-avatar'; av.textContent = initialOf(state.settings.personaName || '伴');
+    var av = document.createElement('div'); av.className = 'msg-avatar'; av.textContent = initialOf(displayPersonaName());
     var body = document.createElement('div'); body.className = 'msg-body';
     var bubble = document.createElement('div'); bubble.className = 'msg-bubble';
     bubble.innerHTML = '<span></span><span></span><span></span>';
@@ -1233,16 +1255,26 @@
     renderMessages();
     showTyping();
     try {
+      var ctxText = '';
+      try {
+        if (window.VoiceContext && typeof VoiceContext.build === 'function') {
+          var ctxRes = await VoiceContext.build({
+            targetPersonaId: activeTarget && activeTarget.id ? activeTarget.id : null,
+            mode: 'chat', query: text
+          });
+          ctxText = (ctxRes && ctxRes.text) || '';
+        }
+      } catch (e) { ctxText = ''; }
       var reply = await API.chat({
         baseUrl: s.llmBase,
         apiKey: llmKeyEffective(),
         model: s.llmModel.trim(),
-        messages: buildLlmMessages(),
+        messages: buildLlmMessages(ctxText),
         temperature: 0.8
       });
       var botMsg = appendMessage('assistant', reply);
       renderMessages();
-      if (s.autoSpeak && getCurrentVoice()) void speakInChat(botMsg);
+      if (s.autoSpeak && effectiveVoice()) void speakInChat(botMsg);
     } catch (err) {
       renderMessages();
       showChatError('回复失败：' + ((err && err.message) || err));
@@ -1252,30 +1284,58 @@
     }
   }
 
-  async function synthesizeMessage(msg) {
-    var cached = ttsCache.get(msg.id); if (cached) return cached;
-    var voice = getCurrentVoice();
-    if (!voice) throw new Error('还没有选择音色，请先在「声音」页选择或克隆一个声音。');
+  async function synthesizeWithVoice(msg, voice) {
     var key = providerKey(voice.provider);
     if (!key) throw new Error('未填写 ' + providerLabel(voice.provider) + ' 的 API Key，请到「设置」填写。');
     var chunks = API.splitForTts(msg.content, 260);
     if (!chunks.length) throw new Error('没有可朗读的文字。');
     var blobs = [];
     for (var i = 0; i < chunks.length; i++) {
-      var cur = getCurrentVoice();
-      if (!cur || cur.id !== voice.id) throw new Error('音色已切换，已取消朗读。');
       var blob = await API.tts(voice.provider, {
         apiKey: key, text: chunks[i], voice: voice.voice,
-        speed: state.settings.speed, model: ttsModelFor(voice.provider)
+        speed: state.settings.speed, model: voice.model_ref || ttsModelFor(voice.provider)
       });
       blobs.push(blob);
     }
-    if (getCurrentVoice() && getCurrentVoice().id === voice.id) ttsCache.set(msg.id, blobs);
     return blobs;
   }
 
+  async function synthesizeMessage(msg) {
+    var cached = ttsCache.get(msg.id); if (cached) return cached;
+    var voice = effectiveVoice();
+    if (!voice) throw new Error('还没有选择音色，请先在「我的 → 声音」选择或克隆一个声音。');
+    try {
+      var blobs = await synthesizeWithVoice(msg, voice);
+      var cur = effectiveVoice();
+      if (cur && cur.id === voice.id) ttsCache.set(msg.id, blobs);
+      return blobs;
+    } catch (err) {
+      // P2 失败降级：分身绑定声音合成失败 → 标记 failed（配置类错误不误标）→ 降级到当前默认音色；仍失败则交给调用方走文字降级
+      if (voice.profileId && window.VoiceProfiles) {
+        var errMsg = (err && err.message) || String(err || '');
+        var configErr = /未填写.*API Key/.test(errMsg);
+        if (!configErr) {
+          try { await VoiceProfiles.markFailed(voice.profileId, errMsg); } catch (e) {}
+          try { if (VoiceProfiles.refresh) VoiceProfiles.refresh().catch(function () {}); } catch (e2) {}
+          try { if (window.VoiceSession && VoiceSession.refreshTarget) VoiceSession.refreshTarget().catch(function () {}); } catch (e3) {}
+        }
+        var fb = getCurrentVoice();
+        if (fb && fb.id !== voice.id) {
+          try {
+            var blobs2 = await synthesizeWithVoice(msg, fb);
+            ttsCache.set(msg.id, blobs2);
+            return blobs2;
+          } catch (err2) {
+            throw new Error((configErr ? '分身声音配置不完整（' + errMsg + '），' : '分身绑定声音合成失败（已标记失败），') + '降级默认音色仍失败：' + ((err2 && err2.message) || err2));
+          }
+        }
+      }
+      throw err;
+    }
+  }
+
   async function speakInChat(msg) {
-    if (!getCurrentVoice()) return;
+    if (!effectiveVoice()) return;
     var seq = ++speakSeq;
     var btn = document.querySelector('#chatList [data-replay="' + msg.id + '"]');
     if (btn) { btn.classList.add('busy'); btn.disabled = true; }
@@ -1316,13 +1376,14 @@
     state.messages = [];
     ttsCache.clear(); ++speakSeq; stopPlayback();
     saveState();
+    try { if (window.VoiceSession && typeof VoiceSession.onMessagesChanged === 'function') VoiceSession.onMessagesChanged('clear', state.messages); } catch (e) {}
     renderMessages();
     toast('已开始新对话', 'ok');
   }
 
   function renderChatHeader() {
-    var name = String(state.settings.personaName || '').trim() || '小伴';
-    var v = getCurrentVoice();
+    var name = displayPersonaName();
+    var v = effectiveVoice();
     var av = $('#chatAvatar'); if (av) av.textContent = initialOf(name);
     var nm = $('#chatPersonaName'); if (nm) nm.textContent = name;
     var vh = $('#chatVoiceHint');
@@ -1510,8 +1571,8 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       issues.push({ text: '当前浏览器不支持麦克风录音，请换用小米系统浏览器、Chrome / Edge 等支持录音的浏览器打开。', tab: 'chat' });
     }
-    var v = getCurrentVoice();
-    if (!v) issues.push({ text: '还没有选择音色：请先在「声音」页克隆或选择一个声音。', tab: 'voices' });
+    var v = effectiveVoice();
+    if (!v) issues.push({ text: '还没有可用音色：请先在「我的 → 声音」克隆或选择一个声音（别人未就绪时会降级默认音色）。', tab: 'voices' });
     else if (!providerKey(v.provider)) issues.push({ text: '未填写 ' + providerLabel(v.provider) + ' 的 API Key（用于给「' + v.name + '」配音）。', tab: 'settings' });
     if (!llmKeyEffective()) issues.push({ text: '未填写大模型 API Key（对话大脑）。', tab: 'settings' });
     if (!String(state.settings.llmBase || '').trim() || !String(state.settings.llmModel || '').trim()) issues.push({ text: '未填写大模型接口地址或模型名。', tab: 'settings' });
@@ -1589,14 +1650,9 @@
       call.stream = stream; call.active = true; call.muted = false; call.phase = 'idle'; call.turnToken = 0;
       call.inSpeech = false; call.recorder = null; call.chunks = []; call.threshold = 0.03; call.ambient = [];
       call.speechTicks = 0; call.startedAt = Date.now();
-      var personaName = String(state.settings.personaName || '').trim() || '小伴';
+      var personaName = displayPersonaName();
       call.memoryContext = '';
-      try {
-        if (window.MemoryModule && typeof window.MemoryModule.buildCallContext === 'function') {
-          call.memoryContext = window.MemoryModule.buildCallContext(personaName) || '';
-        }
-      } catch (e) { call.memoryContext = ''; }
-      var v = getCurrentVoice();
+      var v = effectiveVoice();
       document.body.classList.add('in-call');
       var av = $('#callAvatar'), oc = $('#callOrbCore'), nm = $('#callName'), vn = $('#callVoiceName');
       if (av) av.textContent = initialOf(personaName);
@@ -1774,6 +1830,16 @@
     appendMessage('user', text); renderMessages();
     var botMsg;
     try {
+      try {
+        if (window.VoiceContext && typeof VoiceContext.build === 'function') {
+          var ctxRes = await VoiceContext.build({
+            targetPersonaId: activeTarget && activeTarget.id ? activeTarget.id : null,
+            mode: 'call', query: text
+          });
+          call.memoryContext = (ctxRes && ctxRes.text) || '';
+        }
+      } catch (e) { call.memoryContext = ''; }
+      if (!call.active || token !== call.turnToken) return;
       var reply = await API.chat({
         baseUrl: state.settings.llmBase,
         apiKey: llmKeyEffective(),
@@ -2122,14 +2188,12 @@
    * 事件绑定
    * ============================================================ */
   function switchTab(tab) {
-    var views = { voices: 'view-voices', chat: 'view-chat', life: 'view-life', memory: 'view-memory', settings: 'view-settings' };
-    if (!views[tab]) tab = 'voices';
-    $$('.view').forEach(function (v) { v.classList.toggle('active', v.id === views[tab]); });
-    $$('.tabbar .tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
-    if (tab === 'chat') scrollChatBottom();
-    if (tab === 'voices' && sample.buffer) requestAnimationFrame(drawWaveform);
-    try { if (tab === 'life' && window.LifeModule && typeof window.LifeModule.onShow === 'function') window.LifeModule.onShow(); } catch (e) {}
-    try { if (tab === 'memory' && window.MemoryModule && typeof window.MemoryModule.onShow === 'function') window.MemoryModule.onShow(); } catch (e) {}
+    var routes = { chat: '#/chat', voices: '#/me/voice', settings: '#/settings', life: '#/me/timeline', memory: '#/me/memories', me: '#/me/timeline', others: '#/others' };
+    var h = routes[tab] || '#/chat';
+    try {
+      if (window.VoiceApp2 && typeof window.VoiceApp2.go === 'function') { window.VoiceApp2.go(h); return; }
+    } catch (e) {}
+    try { if (location.hash !== h) location.hash = h; else if (window.VoiceApp2 && window.VoiceApp2.applyRoute) window.VoiceApp2.applyRoute(); } catch (e) {}
   }
 
   function bindTabs() {
@@ -2141,7 +2205,7 @@
   }
 
   function bindVoices() {
-    var view = $('#view-voices'); if (!view) return;
+    var view = $('#me-voice'); if (!view) return;
     view.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('[data-action]') : null; if (!btn) return;
       var action = btn.dataset.action;
@@ -2235,8 +2299,8 @@
     window.addEventListener('resize', function () {
       if (rz) clearTimeout(rz);
       rz = setTimeout(function () {
-        var view = $('#view-voices');
-        if (sample.buffer && view && view.classList.contains('active')) drawWaveform();
+        var view = $('#me-voice-pane');
+        if (sample.buffer && view && !view.hidden) drawWaveform();
       }, 160);
     });
   }
@@ -2290,11 +2354,54 @@
             }
           }
           return arr.reverse();
-        }
+        },
+        getVoiceRuntime: function () {
+          return {
+            voices: state.voices.map(function (v) { return { id: v.id, name: v.name, provider: v.provider, voice: v.voice, builtin: !!v.builtin, createdAt: v.createdAt }; }),
+            currentVoiceId: state.currentVoiceId,
+            cloneProvider: state.settings.cloneProvider,
+            speed: state.settings.speed,
+            providerKeys: {
+              siliconflow: providerKey('siliconflow'), minimax: providerKey('minimax'),
+              stepfun: providerKey('stepfun'), elevenlabs: providerKey('elevenlabs')
+            },
+            models: {
+              siliconflow: API.MODELS.siliconflow,
+              minimax: state.settings.mmModel || API.MODELS.minimax,
+              stepfun: API.MODELS.stepfun,
+              elevenlabs: state.settings.elModel || API.MODELS.elevenlabs
+            }
+          };
+        },
+        addLegacyVoice: function (v) {
+          if (!v || ['siliconflow', 'minimax', 'stepfun', 'elevenlabs'].indexOf(v.provider) < 0 || !v.voice) return null;
+          var dup = state.voices.filter(function (x) { return x.provider === v.provider && x.voice === v.voice; })[0];
+          if (dup) return dup;
+          var voice = { id: 'v-' + uid(), name: String(v.name || '声音').slice(0, 20), provider: v.provider, voice: v.voice, createdAt: Date.now() };
+          state.voices.unshift(voice);
+          saveState(); renderVoiceArea(); renderChatHeader(); updateHeader();
+          return voice;
+        },
+        getMessages: function () {
+          return state.messages.map(function (m) { return { id: m.id, role: m.role, content: m.content, ts: m.ts }; });
+        },
+        setMessages: function (list) {
+          state.messages = (Array.isArray(list) ? list : []).filter(function (m) {
+            return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
+          }).map(function (m) { return { id: m.id || uid(), role: m.role, content: m.content, ts: m.ts || Date.now() }; }).slice(-200);
+          saveState(); renderMessages();
+        },
+        applyTarget: function (info) {
+          activeTarget = info || null;
+          ttsCache.clear(); ++speakSeq; stopPlayback();
+          renderChatHeader(); renderMessages(); updateHeader();
+        },
+        refreshChatUI: function () { renderChatHeader(); renderMessages(); updateHeader(); },
+        getActiveTarget: function () { return activeTarget; },
+        getSettingsPersona: function () { return { name: String(state.settings.personaName || '小伴'), desc: String(state.settings.personaDesc || '') }; },
+        getSttConfig: function () { return sttConfig(); }
       };
     } catch (e) {}
-    try { if (window.LifeModule && typeof window.LifeModule.init === 'function') window.LifeModule.init(); } catch (e) {}
-    try { if (window.MemoryModule && typeof window.MemoryModule.init === 'function') window.MemoryModule.init(); } catch (e) {}
     if (MOCK_MODE) {
       API.setEndpoints({
         siliconflow: location.origin + '/mock/siliconflow',
@@ -2322,6 +2429,7 @@
     bindTabs(); bindVoices(); bindChat(); bindClone(); bindCall(); bindSettings(); bindModal(); bindMisc();
     syncSettingsUI();
     renderVoiceArea(); renderChatHeader(); renderMessages(); updateHeader();
+    try { if (window.VoiceApp2 && typeof window.VoiceApp2.boot === 'function') window.VoiceApp2.boot(); } catch (e) {}
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
