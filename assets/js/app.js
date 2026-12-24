@@ -1114,11 +1114,11 @@
    * ============================================================ */
   var chatBusy = false;
 
-  function buildSystemPrompt() {
+  function buildSystemPrompt(extraContext) {
     var s = state.settings;
     var name = String(s.personaName || '').trim() || '小伴';
     var desc = String(s.personaDesc || '').trim();
-    return [
+    var prompt = [
       '你现在扮演「' + name + '」，是用户的 AI 语音伙伴。' + desc,
       '',
       '请遵守：',
@@ -1128,14 +1128,16 @@
       '4. 如果对方问你是不是真人或 AI，请如实说明你是 AI 语音伙伴。',
       '5. 用和对方相同的语言回复。'
     ].join('\n');
+    if (extraContext) prompt += '\n\n' + String(extraContext);
+    return prompt;
   }
 
-  function buildLlmMessages() {
+  function buildLlmMessages(extraContext) {
     var history = state.messages.slice(-20).filter(function (m) {
       return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
     }).map(function (m) { return { role: m.role, content: m.content }; });
     while (history.length && history[0].role !== 'user') history.shift();
-    return [{ role: 'system', content: buildSystemPrompt() }].concat(history);
+    return [{ role: 'system', content: buildSystemPrompt(extraContext) }].concat(history);
   }
 
   function appendMessage(role, content) {
@@ -1499,7 +1501,8 @@
     active: false, starting: false, stream: null, ctx: null, source: null, analyser: null, vadBuf: null,
     recorder: null, chunks: [], phase: 'idle', vadTimer: null, timerId: null,
     startedAt: 0, muted: false, inSpeech: false, speechTicks: 0, recordStart: 0,
-    lastVoiceAt: 0, ambient: [], threshold: 0.03, turnToken: 0, wakeLock: null
+    lastVoiceAt: 0, ambient: [], threshold: 0.03, turnToken: 0, wakeLock: null,
+    memoryContext: ''
   };
 
   function callReadiness() {
@@ -1587,6 +1590,12 @@
       call.inSpeech = false; call.recorder = null; call.chunks = []; call.threshold = 0.03; call.ambient = [];
       call.speechTicks = 0; call.startedAt = Date.now();
       var personaName = String(state.settings.personaName || '').trim() || '小伴';
+      call.memoryContext = '';
+      try {
+        if (window.MemoryModule && typeof window.MemoryModule.buildCallContext === 'function') {
+          call.memoryContext = window.MemoryModule.buildCallContext(personaName) || '';
+        }
+      } catch (e) { call.memoryContext = ''; }
       var v = getCurrentVoice();
       document.body.classList.add('in-call');
       var av = $('#callAvatar'), oc = $('#callOrbCore'), nm = $('#callName'), vn = $('#callVoiceName');
@@ -1769,7 +1778,7 @@
         baseUrl: state.settings.llmBase,
         apiKey: llmKeyEffective(),
         model: state.settings.llmModel.trim(),
-        messages: buildLlmMessages(),
+        messages: buildLlmMessages(call.memoryContext || ''),
         temperature: 0.8
       });
       if (!call.active || token !== call.turnToken) return;
@@ -1849,7 +1858,7 @@
     call.source = null; call.analyser = null; call.vadBuf = null;
     if (call.wakeLock) { try { call.wakeLock.release(); } catch (e) {} call.wakeLock = null; }
     ++speakSeq; stopPlayback();
-    call.phase = 'idle'; call.muted = false; call.inSpeech = false;
+    call.phase = 'idle'; call.muted = false; call.inSpeech = false; call.memoryContext = '';
     setOrbLevel(0); updateDoneBtn();
     document.body.classList.remove('in-call');
     if (overlay) { overlay.hidden = true; overlay.dataset.phase = 'idle'; }
@@ -2006,6 +2015,8 @@
     releaseAllMedia();
     resetSample(true);
     try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    try { if (window.LifeModule && typeof window.LifeModule.clearAll === 'function') window.LifeModule.clearAll(true); } catch (e) {}
+    try { if (window.MemoryModule && typeof window.MemoryModule.clearAll === 'function') window.MemoryModule.clearAll(true); } catch (e) {}
     state = { settings: Object.assign({}, DEFAULT_SETTINGS), voices: [], currentVoiceId: null, messages: [] };
     ttsCache.clear(); ++speakSeq; stopPlayback();
     syncSettingsUI(); renderVoiceArea(); renderChatHeader(); renderMessages(); updateHeader();
@@ -2099,7 +2110,7 @@
     if (resetAll) resetAll.addEventListener('click', async function () {
       var ok = await confirmModal({
         title: '清空全部本地数据',
-        html: '将删除本机保存的所有设置、API Key、音色记录和聊天记录，且无法恢复。<br>服务商账号里的音色不会被删除。',
+        html: '将删除本机保存的所有设置、API Key、音色记录、聊天记录、人生时间表与对话记忆，且无法恢复。<br>服务商账号里的音色不会被删除。',
         okText: '全部清空', cancelText: '取消', danger: true
       });
       if (!ok) return;
@@ -2111,12 +2122,14 @@
    * 事件绑定
    * ============================================================ */
   function switchTab(tab) {
-    var views = { voices: 'view-voices', chat: 'view-chat', settings: 'view-settings' };
+    var views = { voices: 'view-voices', chat: 'view-chat', life: 'view-life', memory: 'view-memory', settings: 'view-settings' };
     if (!views[tab]) tab = 'voices';
     $$('.view').forEach(function (v) { v.classList.toggle('active', v.id === views[tab]); });
     $$('.tabbar .tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
     if (tab === 'chat') scrollChatBottom();
     if (tab === 'voices' && sample.buffer) requestAnimationFrame(drawWaveform);
+    try { if (tab === 'life' && window.LifeModule && typeof window.LifeModule.onShow === 'function') window.LifeModule.onShow(); } catch (e) {}
+    try { if (tab === 'memory' && window.MemoryModule && typeof window.MemoryModule.onShow === 'function') window.MemoryModule.onShow(); } catch (e) {}
   }
 
   function bindTabs() {
@@ -2259,6 +2272,29 @@
 
   function init() {
     window.__vmReleaseMedia = releaseAllMedia;
+    try {
+      window.VoiceMateBridge = {
+        getLlmConfig: function () {
+          return {
+            baseUrl: String(state.settings.llmBase || ''),
+            apiKey: llmKeyEffective(),
+            model: String(state.settings.llmModel || '').trim()
+          };
+        },
+        getRecentUserMessages: function (limit) {
+          var maxN = Math.max(1, parseInt(limit, 10) || 30), arr = [];
+          for (var i = state.messages.length - 1; i >= 0 && arr.length < maxN; i--) {
+            var m = state.messages[i];
+            if (m && m.role === 'user' && typeof m.content === 'string' && m.content.trim()) {
+              arr.push({ content: m.content.trim(), ts: m.ts || null });
+            }
+          }
+          return arr.reverse();
+        }
+      };
+    } catch (e) {}
+    try { if (window.LifeModule && typeof window.LifeModule.init === 'function') window.LifeModule.init(); } catch (e) {}
+    try { if (window.MemoryModule && typeof window.MemoryModule.init === 'function') window.MemoryModule.init(); } catch (e) {}
     if (MOCK_MODE) {
       API.setEndpoints({
         siliconflow: location.origin + '/mock/siliconflow',
