@@ -190,179 +190,206 @@
 
     <!-- ======================= 设置 ======================= -->
     <section id="view-settings" class="view" aria-label="设置">
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>语音服务</h2>
-            <p class="sub">声音复刻 + 文字转语音（在所选服务商处计费）</p>
-          </div>
-        </div>
-        <div class="seg" id="providerSeg" role="tablist" aria-label="声音服务商">
-          <button type="button" data-provider="siliconflow">硅基流动</button>
-          <button type="button" data-provider="minimax">MiniMax</button>
-          <button type="button" data-provider="stepfun">StepFun</button>
-          <button type="button" data-provider="elevenlabs">ElevenLabs</button>
-        </div>
+      <div id="settingsFolderNav" class="sf-nav"></div>
+      <div id="settingsFolderHome" class="sf-home"></div>
+      <div id="settingsFolderBody" class="sf-body" hidden>
+        <div id="settingsFolderSubIndex" class="sf-sub-index" hidden></div>
 
-        <div data-provider-panel="siliconflow">
-          <label class="field"><span>硅基流动 API Key</span>
-            <div class="key-row">
-              <input id="sfKey" data-setting="sfKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
-              <button type="button" class="eye" data-eye="sfKey">显示</button>
-            </div>
-          </label>
-          <p class="hint">在 <a class="link" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener">cloud.siliconflow.cn/account/ak</a> 创建 Key。克隆使用 CosyVoice2-0.5B：克隆前需在硅基流动完成<b>实名认证</b>；声音复刻上传通常不收费，合成按字数计费（约 0.0003 元/字，以官网为准），账户需有少量余额。参考音频建议 8~10 秒（上限 30 秒），克隆时需要提供与录音一致的原文（应用会自动识别）。同一个 Key 还可用于语音识别 SenseVoice 和大模型。</p>
-        </div>
-
-        <div data-provider-panel="minimax" hidden>
-          <label class="field"><span>MiniMax API Key</span>
-            <div class="key-row">
-              <input id="mmKey" data-setting="mmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 MiniMax API Key">
-              <button type="button" class="eye" data-eye="mmKey">显示</button>
-            </div>
-          </label>
-          <label class="field"><span>MiniMax 语音模型</span>
-            <select id="mmModel" data-setting="mmModel">
-              <option value="speech-2.8-turbo">speech-2.8-turbo（2 元/万字符，快）</option>
-              <option value="speech-2.8-hd">speech-2.8-hd（3.5 元/万字符，音质更好）</option>
-              <option value="speech-2.6-turbo">speech-2.6-turbo</option>
-              <option value="speech-2.6-hd">speech-2.6-hd</option>
-              <option value="speech-02-turbo">speech-02-turbo</option>
-              <option value="speech-02-hd">speech-02-hd</option>
-            </select>
-          </label>
-          <p class="hint">在 <a class="link" href="https://platform.minimax.cn/user-center/basic-information/interface-key" target="_blank" rel="noopener">MiniMax 开放平台</a> 创建 Key，并完成实名认证后才能复刻。快速复刻约 9.9 元/音色（首次用于合成时扣费），复刻音色若 7 天内未用于合成会被平台删除。参考音频须 10 秒~5 分钟（本应用最多截取 30 秒）。同一个 Key 还可用于 MiniMax 语音识别和大模型。</p>
-        </div>
-
-        <div data-provider-panel="stepfun" hidden>
-          <label class="field"><span>StepFun API Key</span>
-            <div class="key-row">
-              <input id="stepKey" data-setting="stepKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 StepFun API Key">
-              <button type="button" class="eye" data-eye="stepKey">显示</button>
-            </div>
-          </label>
-          <p class="hint">在 <a class="link" href="https://platform.stepfun.com/interface-key" target="_blank" rel="noopener">platform.stepfun.com/interface-key</a> 创建 Key。复刻音色 10 元/个（加入语音库时收费）；合成 stepaudio-3-tts 95 元/百万计费字符（汉字按 3 字符计，约 0.0003 元/字）；语音识别约 0.45 元/小时；同一个 Key 也能用于对话大模型（如 step-3.5-flash）。参考音频 5~10 秒，支持 mp3/wav。</p>
-        </div>
-
-        <div data-provider-panel="elevenlabs" hidden>
-          <label class="field"><span>ElevenLabs API Key</span>
-            <div class="key-row">
-              <input id="elKey" data-setting="elKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 ElevenLabs API Key">
-              <button type="button" class="eye" data-eye="elKey">显示</button>
-            </div>
-          </label>
-          <label class="field"><span>ElevenLabs 语音模型</span>
-            <select id="elModel" data-setting="elModel">
-              <option value="eleven_multilingual_v2">eleven_multilingual_v2（多语言，质量高）</option>
-              <option value="eleven_flash_v2_5">eleven_flash_v2_5（更快）</option>
-              <option value="eleven_turbo_v2_5">eleven_turbo_v2_5（均衡）</option>
-            </select>
-          </label>
-          <p class="hint">在 <a class="link" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">ElevenLabs</a> 创建 Key。即时声音克隆需要付费套餐（Starter 及以上）。该服务在境外，使用可能需要稳定的网络环境。</p>
-        </div>
-
-        <label class="field"><span>语速 <em class="em" id="speedVal">1×</em></span>
-          <input id="speedRange" data-setting="speed" type="range" min="0.6" max="1.6" step="0.05" value="1">
-        </label>
-        <div class="row between">
-          <button type="button" class="btn ghost small" id="testVoiceBtn">测试合成</button>
-          <span class="mini status-line" id="testVoiceStatus"></span>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>对话大模型</h2>
-            <p class="sub">决定“说什么”，支持任意 OpenAI 兼容接口</p>
-          </div>
-        </div>
-        <div class="chips" id="llmPresets">
-          <button type="button" class="chip" data-llm="deepseek">DeepSeek</button>
-          <button type="button" class="chip" data-llm="siliconflow">硅基流动</button>
-          <button type="button" class="chip" data-llm="minimax">MiniMax</button>
-          <button type="button" class="chip" data-llm="stepfun">StepFun</button>
-        </div>
-        <label class="field"><span>Base URL</span>
-          <input id="llmBase" data-setting="llmBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.deepseek.com">
-        </label>
-        <label class="field"><span>API Key</span>
-          <div class="key-row">
-            <input id="llmKey" data-setting="llmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
-            <button type="button" class="eye" data-eye="llmKey">显示</button>
-          </div>
-        </label>
-        <label class="field"><span>模型</span>
-          <input id="llmModel" data-setting="llmModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="deepseek-chat">
-        </label>
-        <p class="hint">默认 DeepSeek（便宜、中文好）。如果 Base URL 是硅基流动、MiniMax 或 StepFun 的地址，API Key 留空时会自动沿用上方「语音服务」里同一家的 Key。也可以填写任何兼容 OpenAI 的地址（需要允许浏览器跨域访问）。</p>
-        <div class="row between">
-          <button type="button" class="btn ghost small" id="testLlmBtn">测试连接</button>
-          <span class="mini status-line" id="testLlmStatus"></span>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>语音识别</h2>
-            <p class="sub">把你说的转成文字，语音输入和通话需要</p>
-          </div>
-        </div>
-        <label class="field"><span>识别方式</span>
-          <select id="sttMode" data-setting="sttMode">
-            <option value="api">API 语音识别（推荐，支持通话）</option>
-            <option value="browser">浏览器语音识别（仅文字聊天）</option>
-          </select>
-        </label>
-        <div id="sttApiFields">
-          <div class="chips" id="sttPresets">
-            <button type="button" class="chip" data-stt="siliconflow">硅基流动 SenseVoice</button>
-            <button type="button" class="chip" data-stt="minimax">MiniMax ASR</button>
-            <button type="button" class="chip" data-stt="stepfun">StepFun ASR</button>
-          </div>
-          <label class="field"><span>Base URL</span>
-            <input id="sttBase" data-setting="sttBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.siliconflow.cn/v1">
-          </label>
-          <label class="field"><span>API Key</span>
-            <div class="key-row">
-              <input id="sttKey" data-setting="sttKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空时沿用同家语音服务 Key">
-              <button type="button" class="eye" data-eye="sttKey">显示</button>
-            </div>
-          </label>
-          <label class="field"><span>模型</span>
-            <input id="sttModel" data-setting="sttModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="FunAudioLLM/SenseVoiceSmall">
-          </label>
-        </div>
-        <p class="hint" id="sttHint"></p>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>人设</h2>
-            <p class="sub">决定 AI 伙伴的名字、性格和说话风格</p>
-          </div>
-        </div>
-        <label class="field"><span>名字</span>
-          <input id="personaName" data-setting="personaName" maxlength="12" autocomplete="off" placeholder="小伴">
-        </label>
-        <label class="field"><span>人设描述</span>
-          <textarea id="personaDesc" data-setting="personaDesc" rows="3" autocomplete="off" placeholder="例如：性格温柔、说话简短、喜欢关心人。"></textarea>
-        </label>
-        <p class="hint">对话时会以这个名字和性格回复，声音由你在「我的 → 声音」选择的音色决定。为了让通话更自然，系统会提示大模型尽量说简短的句子、只输出可直接朗读的纯文本。</p>
-      </section>
-
-      <section class="card">
-        <div class="card-head"><div><h2>数据与隐私</h2></div></div>
-        <p class="hint">• 所有 API Key、音色记录、聊天记录都只保存在本机存储（localStorage / IndexedDB）中，不会发送给本应用之外的任何服务器。<br>• 克隆用的录音会直接上传到你选择的服务商（硅基流动 / MiniMax / StepFun / ElevenLabs）；聊天内容会发送给你配置的大模型服务商。<br>• 在公共设备上使用后，请及时清除 Key 和数据。</p>
-        <div class="row gap wrap">
-          <button type="button" class="btn ghost small" id="clearKeysBtn">清除所有 API Key</button>
+        <section class="sf-folder" data-sf-folder="api" data-sf-title="API 与模型" data-sf-desc="需要填写 API Key 的配置：语音服务、对话大模型、语音识别">
+          <div class="sf-subfolder" data-sf-subfolder="voice" data-sf-title="语音服务" data-sf-desc="声音复刻、文字转语音、语速与测试合成">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>语音服务</h2>
+                  <p class="sub">声音复刻 + 文字转语音（在所选服务商处计费）</p>
                 </div>
-      </section>
-      <div id="settingsV2"></div>
+              </div>
+              <div class="seg" id="providerSeg" role="tablist" aria-label="声音服务商">
+                <button type="button" data-provider="siliconflow">硅基流动</button>
+                <button type="button" data-provider="minimax">MiniMax</button>
+                <button type="button" data-provider="stepfun">StepFun</button>
+                <button type="button" data-provider="elevenlabs">ElevenLabs</button>
+              </div>
+
+              <div data-provider-panel="siliconflow">
+                <label class="field"><span>硅基流动 API Key</span>
+                  <div class="key-row">
+                    <input id="sfKey" data-setting="sfKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+                    <button type="button" class="eye" data-eye="sfKey">显示</button>
+                  </div>
+                </label>
+                <p class="hint">在 <a class="link" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener">cloud.siliconflow.cn/account/ak</a> 创建 Key。克隆使用 CosyVoice2-0.5B：克隆前需在硅基流动完成<b>实名认证</b>；声音复刻上传通常不收费，合成按字数计费（约 0.0003 元/字，以官网为准），账户需有少量余额。参考音频建议 8~10 秒（上限 30 秒），克隆时需要提供与录音一致的原文（应用会自动识别）。同一个 Key 还可用于语音识别 SenseVoice 和大模型。</p>
+              </div>
+
+              <div data-provider-panel="minimax" hidden>
+                <label class="field"><span>MiniMax API Key</span>
+                  <div class="key-row">
+                    <input id="mmKey" data-setting="mmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 MiniMax API Key">
+                    <button type="button" class="eye" data-eye="mmKey">显示</button>
+                  </div>
+                </label>
+                <label class="field"><span>MiniMax 语音模型</span>
+                  <select id="mmModel" data-setting="mmModel">
+                    <option value="speech-2.8-turbo">speech-2.8-turbo（2 元/万字符，快）</option>
+                    <option value="speech-2.8-hd">speech-2.8-hd（3.5 元/万字符，音质更好）</option>
+                    <option value="speech-2.6-turbo">speech-2.6-turbo</option>
+                    <option value="speech-2.6-hd">speech-2.6-hd</option>
+                    <option value="speech-02-turbo">speech-02-turbo</option>
+                    <option value="speech-02-hd">speech-02-hd</option>
+                  </select>
+                </label>
+                <p class="hint">在 <a class="link" href="https://platform.minimax.cn/user-center/basic-information/interface-key" target="_blank" rel="noopener">MiniMax 开放平台</a> 创建 Key，并完成实名认证后才能复刻。快速复刻约 9.9 元/音色（首次用于合成时扣费），复刻音色若 7 天内未用于合成会被平台删除。参考音频须 10 秒~5 分钟（本应用最多截取 30 秒）。同一个 Key 还可用于 MiniMax 语音识别和大模型。</p>
+              </div>
+
+              <div data-provider-panel="stepfun" hidden>
+                <label class="field"><span>StepFun API Key</span>
+                  <div class="key-row">
+                    <input id="stepKey" data-setting="stepKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 StepFun API Key">
+                    <button type="button" class="eye" data-eye="stepKey">显示</button>
+                  </div>
+                </label>
+                <p class="hint">在 <a class="link" href="https://platform.stepfun.com/interface-key" target="_blank" rel="noopener">platform.stepfun.com/interface-key</a> 创建 Key。复刻音色 10 元/个（加入语音库时收费）；合成 stepaudio-3-tts 95 元/百万计费字符（汉字按 3 字符计，约 0.0003 元/字）；语音识别约 0.45 元/小时；同一个 Key 也能用于对话大模型（如 step-3.5-flash）。参考音频 5~10 秒，支持 mp3/wav。</p>
+              </div>
+
+              <div data-provider-panel="elevenlabs" hidden>
+                <label class="field"><span>ElevenLabs API Key</span>
+                  <div class="key-row">
+                    <input id="elKey" data-setting="elKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="填入 ElevenLabs API Key">
+                    <button type="button" class="eye" data-eye="elKey">显示</button>
+                  </div>
+                </label>
+                <label class="field"><span>ElevenLabs 语音模型</span>
+                  <select id="elModel" data-setting="elModel">
+                    <option value="eleven_multilingual_v2">eleven_multilingual_v2（多语言，质量高）</option>
+                    <option value="eleven_flash_v2_5">eleven_flash_v2_5（更快）</option>
+                    <option value="eleven_turbo_v2_5">eleven_turbo_v2_5（均衡）</option>
+                  </select>
+                </label>
+                <p class="hint">在 <a class="link" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">ElevenLabs</a> 创建 Key。即时声音克隆需要付费套餐（Starter 及以上）。该服务在境外，使用可能需要稳定的网络环境。</p>
+              </div>
+
+              <label class="field"><span>语速 <em class="em" id="speedVal">1×</em></span>
+                <input id="speedRange" data-setting="speed" type="range" min="0.6" max="1.6" step="0.05" value="1">
+              </label>
+              <div class="row between">
+                <button type="button" class="btn ghost small" id="testVoiceBtn">测试合成</button>
+                <span class="mini status-line" id="testVoiceStatus"></span>
+              </div>
+            </section>
+          </div>
+
+          <div class="sf-subfolder" data-sf-subfolder="llm" data-sf-title="对话大模型" data-sf-desc="决定“说什么”，支持任意 OpenAI 兼容接口">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>对话大模型</h2>
+                  <p class="sub">决定“说什么”，支持任意 OpenAI 兼容接口</p>
+                </div>
+              </div>
+              <div class="chips" id="llmPresets">
+                <button type="button" class="chip" data-llm="deepseek">DeepSeek</button>
+                <button type="button" class="chip" data-llm="siliconflow">硅基流动</button>
+                <button type="button" class="chip" data-llm="minimax">MiniMax</button>
+                <button type="button" class="chip" data-llm="stepfun">StepFun</button>
+              </div>
+              <label class="field"><span>Base URL</span>
+                <input id="llmBase" data-setting="llmBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.deepseek.com">
+              </label>
+              <label class="field"><span>API Key</span>
+                <div class="key-row">
+                  <input id="llmKey" data-setting="llmKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-...">
+                  <button type="button" class="eye" data-eye="llmKey">显示</button>
+                </div>
+              </label>
+              <label class="field"><span>模型</span>
+                <input id="llmModel" data-setting="llmModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="deepseek-chat">
+              </label>
+              <p class="hint">默认 DeepSeek（便宜、中文好）。如果 Base URL 是硅基流动、MiniMax 或 StepFun 的地址，API Key 留空时会自动沿用「语音服务」里同一家的 Key。也可以填写任何兼容 OpenAI 的地址（需要允许浏览器跨域访问）。</p>
+              <div class="row between">
+                <button type="button" class="btn ghost small" id="testLlmBtn">测试连接</button>
+                <span class="mini status-line" id="testLlmStatus"></span>
+              </div>
+            </section>
+          </div>
+
+          <div class="sf-subfolder" data-sf-subfolder="stt" data-sf-title="语音识别" data-sf-desc="把你说的转成文字，语音输入和通话需要">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>语音识别</h2>
+                  <p class="sub">把你说的转成文字，语音输入和通话需要</p>
+                </div>
+              </div>
+              <label class="field"><span>识别方式</span>
+                <select id="sttMode" data-setting="sttMode">
+                  <option value="api">API 语音识别（推荐，支持通话）</option>
+                  <option value="browser">浏览器语音识别（仅文字聊天）</option>
+                </select>
+              </label>
+              <div id="sttApiFields">
+                <div class="chips" id="sttPresets">
+                  <button type="button" class="chip" data-stt="siliconflow">硅基流动 SenseVoice</button>
+                  <button type="button" class="chip" data-stt="minimax">MiniMax ASR</button>
+                  <button type="button" class="chip" data-stt="stepfun">StepFun ASR</button>
+                </div>
+                <label class="field"><span>Base URL</span>
+                  <input id="sttBase" data-setting="sttBase" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.siliconflow.cn/v1">
+                </label>
+                <label class="field"><span>API Key</span>
+                  <div class="key-row">
+                    <input id="sttKey" data-setting="sttKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空时沿用同家语音服务 Key">
+                    <button type="button" class="eye" data-eye="sttKey">显示</button>
+                  </div>
+                </label>
+                <label class="field"><span>模型</span>
+                  <input id="sttModel" data-setting="sttModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="FunAudioLLM/SenseVoiceSmall">
+                </label>
+              </div>
+              <p class="hint" id="sttHint"></p>
+            </section>
+          </div>
+        </section>
+
+        <section class="sf-folder" data-sf-folder="persona" data-sf-title="人设与对话" data-sf-desc="AI 伙伴的名字、性格与说话风格">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>人设</h2>
+                <p class="sub">决定 AI 伙伴的名字、性格和说话风格</p>
+              </div>
+            </div>
+            <label class="field"><span>名字</span>
+              <input id="personaName" data-setting="personaName" maxlength="12" autocomplete="off" placeholder="小伴">
+            </label>
+            <label class="field"><span>人设描述</span>
+              <textarea id="personaDesc" data-setting="personaDesc" rows="3" autocomplete="off" placeholder="例如：性格温柔、说话简短、喜欢关心人。"></textarea>
+            </label>
+            <p class="hint">对话时会以这个名字和性格回复，声音由你在「我的 → 声音」选择的音色决定。为了让通话更自然，系统会提示大模型尽量说简短的句子、只输出可直接朗读的纯文本。</p>
+          </section>
+        </section>
+
+        <section class="sf-folder" data-sf-folder="memory" data-sf-title="记忆与自动化" data-sf-desc="记忆注入、自动抽取与上下文">
+          <div id="settingsMemoryRoot"></div>
+        </section>
+
+        <section class="sf-folder" data-sf-folder="data" data-sf-title="数据与隐私" data-sf-desc="隐私说明、清理 API Key、数据清空、回收站、完整备份与审计">
+          <div class="sf-subfolder" data-sf-subfolder="privacy" data-sf-title="隐私与 Key" data-sf-desc="本机存储说明与清除所有 API Key">
+            <section class="card">
+              <div class="card-head"><div><h2>数据与隐私</h2></div></div>
+              <p class="hint">• 所有 API Key、音色记录、聊天记录都只保存在本机存储（localStorage / IndexedDB）中，不会发送给本应用之外的任何服务器。<br>• 克隆用的录音会直接上传到你选择的服务商（硅基流动 / MiniMax / StepFun / ElevenLabs）；聊天内容会发送给你配置的大模型服务商。<br>• 在公共设备上使用后，请及时清除 Key 和数据。</p>
+              <div class="row gap wrap">
+                <button type="button" class="btn ghost small" id="clearKeysBtn">清除所有 API Key</button>
+              </div>
+            </section>
+          </div>
+          <div class="sf-subfolder" data-sf-subfolder="delete" data-sf-title="数据与删除" data-sf-desc="清空我的/别人/全部数据、回收站、完整备份与审计">
+            <div id="settingsDataRoot"></div>
+          </div>
+        </section>
+      </div>
       <p class="footnote">声伴 VoiceMate · 纯本地静态网页，无后端服务器 · 请仅使用你本人或已获授权的声音</p>
     </section>
+
   </main>
 
   <nav class="tabbar" aria-label="主导航">

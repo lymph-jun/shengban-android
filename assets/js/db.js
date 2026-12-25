@@ -65,7 +65,7 @@
   }
   function normalizeEventTime(e) {
     e = e || {};
-    var tt = ['point', 'range', 'fuzzy'].indexOf(e.time_type) >= 0 ? e.time_type : 'point';
+    var tt = ['point', 'range', 'ongoing', 'fuzzy'].indexOf(e.time_type) >= 0 ? e.time_type : 'point';
     var out = emptyTimeFields();
     out.time_type = tt;
     var baseP = parseYMDStrict(e.occurred_at);
@@ -94,23 +94,32 @@
       clearRangeAndFuzzy(out);
       return out;
     }
+    function endpoint(prefix, label) {
+      var pr = ['year', 'month', 'day'].indexOf(e[prefix + '_precision']) >= 0 ? e[prefix + '_precision'] : 'day';
+      var y = toInt(e[prefix + '_year']); var m = toInt(e[prefix + '_month']); var d = toInt(e[prefix + '_day']);
+      if (pr === 'year') {
+        if (!validYear(y)) throw new Error('请选择有效的时间段' + label + '年份');
+        return { precision: 'year', y: y, m: null, d: null };
+      }
+      if (pr === 'month') {
+        if (!validYear(y) || !(m >= 1 && m <= 12)) throw new Error('请选择有效的时间段' + label + '年月');
+        return { precision: 'month', y: y, m: m, d: null };
+      }
+      var p = checkYMD(y, m, d);
+      if (!p) throw new Error('请选择有效的时间段' + label + '日期');
+      return { precision: 'day', y: p.y, m: p.m, d: p.d };
+    }
+    if (tt === 'ongoing') {
+      out.time_precision = null; out.time_year = null; out.time_month = null; out.time_day = null;
+      clearRangeAndFuzzy(out);
+      var stO = endpoint('start', '开始');
+      out.start_precision = stO.precision; out.start_year = stO.y; out.start_month = stO.m; out.start_day = stO.d;
+      out.end_precision = null; out.end_year = null; out.end_month = null; out.end_day = null;
+      out.occurred_at = stO.precision === 'day' ? fmtYMD3(stO.y, stO.m, stO.d) : null;
+      return out;
+    }
     if (tt === 'range') {
       out.time_precision = null; out.time_year = null; out.time_month = null; out.time_day = null;
-      function endpoint(prefix, label) {
-        var pr = ['year', 'month', 'day'].indexOf(e[prefix + '_precision']) >= 0 ? e[prefix + '_precision'] : 'day';
-        var y = toInt(e[prefix + '_year']); var m = toInt(e[prefix + '_month']); var d = toInt(e[prefix + '_day']);
-        if (pr === 'year') {
-          if (!validYear(y)) throw new Error('请选择有效的时间段' + label + '年份');
-          return { precision: 'year', y: y, m: null, d: null };
-        }
-        if (pr === 'month') {
-          if (!validYear(y) || !(m >= 1 && m <= 12)) throw new Error('请选择有效的时间段' + label + '年月');
-          return { precision: 'month', y: y, m: m, d: null };
-        }
-        var p = checkYMD(y, m, d);
-        if (!p) throw new Error('请选择有效的时间段' + label + '日期');
-        return { precision: 'day', y: p.y, m: p.m, d: p.d };
-      }
       var st = endpoint('start', '开始');
       var en = endpoint('end', '结束');
       function lower(ep) {
@@ -190,7 +199,7 @@
     if (!r || typeof r !== 'object') return r;
     var out = Object.assign({}, r);
     var type = out.entry_type;
-    var tt = (type === 'countdown' || type === 'elapsed') ? 'point' : (['point', 'range', 'fuzzy'].indexOf(out.time_type) >= 0 ? out.time_type : 'point');
+    var tt = (type === 'countdown' || type === 'elapsed') ? 'point' : (['point', 'range', 'ongoing', 'fuzzy'].indexOf(out.time_type) >= 0 ? out.time_type : 'point');
     var defaults = emptyTimeFields();
     Object.keys(defaults).forEach(function (k) { if (out[k] === undefined) out[k] = defaults[k]; });
     out.time_type = tt;
@@ -212,6 +221,12 @@
       out.time_year = null; out.time_month = null; out.time_day = null;
       out.fuzzy_kind = null; out.fuzzy_year = null; out.fuzzy_season = null;
       out.fuzzy_month = null; out.fuzzy_part = null; out.fuzzy_text = null;
+    } else if (tt === 'ongoing') {
+      out.time_precision = null;
+      out.time_year = null; out.time_month = null; out.time_day = null;
+      out.fuzzy_kind = null; out.fuzzy_year = null; out.fuzzy_season = null;
+      out.fuzzy_month = null; out.fuzzy_part = null; out.fuzzy_text = null;
+      out.end_precision = null; out.end_year = null; out.end_month = null; out.end_day = null;
     } else {
       out.time_precision = 'fuzzy';
       out.time_year = null; out.time_month = null; out.time_day = null;
@@ -1923,7 +1938,7 @@
       }
     } catch (e) { legacyBase = null; }
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.3.0', exportedAt: now,
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.3.1', exportedAt: now,
       note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
       stores: stores, legacyBase: legacyBase, userId: userId

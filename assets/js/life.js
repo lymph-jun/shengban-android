@@ -11,7 +11,7 @@
     elapsed: { label: '正计时', hint: '填起点日期，显示至今多少天' },
     event: { label: '人生事件', hint: '发生的事；也可以填未来的计划或心愿' }
   };
-  var TIME_TYPE_LABELS = { point: '时间点', range: '时间段', fuzzy: '模糊时间' };
+  var TIME_TYPE_LABELS = { point: '时间点', range: '时间段', ongoing: '开始至今', fuzzy: '模糊时间' };
   var PRECISION_LABELS = { year: '年', month: '月', day: '日' };
   var FUZZY_KIND_LABELS = { year: '某年', season: '某季节', month_part: '某月上旬/中旬/下旬', approx: '大约某个时间段', custom: '自定义描述' };
   var SEASON_LABELS = { spring: '春季', summer: '夏季', autumn: '秋季', winter: '冬季' };
@@ -74,7 +74,7 @@
     s = s || {};
     var out = {
       id: s.id || uid(), title: String(s.title || ''), content: String(s.content || ''),
-      time_type: ['point', 'range', 'fuzzy'].indexOf(s.time_type) >= 0 ? s.time_type : 'point',
+      time_type: ['point', 'range', 'ongoing', 'fuzzy'].indexOf(s.time_type) >= 0 ? s.time_type : 'point',
       time_precision: ['year', 'month', 'day'].indexOf(s.time_precision) >= 0 ? s.time_precision : 'day',
       time_year: s.time_year != null ? parseInt(s.time_year, 10) : null,
       time_month: s.time_month != null ? parseInt(s.time_month, 10) : null,
@@ -121,12 +121,14 @@
       sub_events: parseJsonArr(r.sub_events).map(normalizeSubUi)
     });
     var tt = (e.entry_type === 'countdown' || e.entry_type === 'elapsed') ? 'point' :
-      (['point', 'range', 'fuzzy'].indexOf(r.time_type) >= 0 ? r.time_type : 'point');
+      (['point', 'range', 'ongoing', 'fuzzy'].indexOf(r.time_type) >= 0 ? r.time_type : 'point');
     e.time_type = tt;
     var base = e.entry_type === 'countdown' ? e.target_date : e.occurred_at;
     var p = parseStrictYMD(base);
     e.time_precision = ['year', 'month', 'day'].indexOf(r.time_precision) >= 0 ? r.time_precision : 'day';
     if (e.entry_type === 'countdown' || e.entry_type === 'elapsed') e.time_precision = 'day';
+    else if (tt === 'range' || tt === 'ongoing') e.time_precision = null;
+    else if (tt === 'fuzzy') e.time_precision = 'fuzzy';
     e.time_year = r.time_year != null ? parseInt(r.time_year, 10) : (p ? p.y : null);
     e.time_month = r.time_month != null ? parseInt(r.time_month, 10) : (p ? p.m : null);
     e.time_day = r.time_day != null ? parseInt(r.time_day, 10) : (p ? p.d : null);
@@ -137,7 +139,7 @@
         e.time_year = p.y; e.time_month = p.m; e.time_day = p.d;
       }
     }
-    e.start_precision = ['year', 'month', 'day'].indexOf(r.start_precision) >= 0 ? r.start_precision : (tt === 'range' ? 'day' : null);
+    e.start_precision = ['year', 'month', 'day'].indexOf(r.start_precision) >= 0 ? r.start_precision : ((tt === 'range' || tt === 'ongoing') ? 'day' : null);
     e.start_year = r.start_year != null ? parseInt(r.start_year, 10) : null;
     e.start_month = r.start_month != null ? parseInt(r.start_month, 10) : null;
     e.start_day = r.start_day != null ? parseInt(r.start_day, 10) : null;
@@ -185,6 +187,7 @@
     if (e.entry_type === 'elapsed') return fmtCN(e.occurred_at) || '起点日期未设置';
     var tt = e.time_type || 'point';
     if (tt === 'range') return rangeEndpointLabel(e, 'start') + ' — ' + rangeEndpointLabel(e, 'end');
+    if (tt === 'ongoing') return rangeEndpointLabel(e, 'start') + ' — 至今';
     if (tt === 'fuzzy') return fuzzyLabelFrom(e);
     return pointLabelFrom(e);
   }
@@ -192,12 +195,14 @@
     if (!s) return '';
     var tt = s.time_type || 'point';
     if (tt === 'range') return rangeEndpointLabel(s, 'start') + ' — ' + rangeEndpointLabel(s, 'end');
+    if (tt === 'ongoing') return rangeEndpointLabel(s, 'start') + ' — 至今';
     if (tt === 'fuzzy') return fuzzyLabelFrom(s);
     return pointLabelFrom(s);
   }
   function subTimeKindLabel(s) {
     var tt = s && s.time_type ? s.time_type : 'point';
     if (tt === 'range') return '时间段';
+    if (tt === 'ongoing') return '开始至今';
     if (tt === 'fuzzy') return '模糊时间';
     return '时间点 · ' + (PRECISION_LABELS[s && s.time_precision] || '日');
   }
@@ -206,12 +211,13 @@
     if (e.entry_type !== 'event') return '时间点 · 精确到日';
     var tt = e.time_type || 'point';
     if (tt === 'range') return '时间段';
+    if (tt === 'ongoing') return '开始至今';
     if (tt === 'fuzzy') return '模糊时间 · ' + (FUZZY_KIND_LABELS[cleanFuzzyKind(e.fuzzy_kind)] || '自定义');
     return '时间点 · 精确到' + (PRECISION_LABELS[e.time_precision] || '日');
   }
   function timeSpecLower(f) {
     var tt = f.time_type || 'point';
-    if (tt === 'range') {
+    if (tt === 'range' || tt === 'ongoing') {
       var pr = f.start_precision || 'day';
       if (!validYear(f.start_year)) return '9999-12-31';
       if (pr === 'year') return fmtYMD3(parseInt(f.start_year, 10), 1, 1);
@@ -242,7 +248,7 @@
     if (e.entry_type === 'elapsed') return e.occurred_at ? String(e.occurred_at).slice(0, 4) : null;
     var tt = e.time_type || 'point';
     if (tt === 'fuzzy') return validYear(e.fuzzy_year) ? String(parseInt(e.fuzzy_year, 10)) : null;
-    if (tt === 'range') {
+    if (tt === 'range' || tt === 'ongoing') {
       if (validYear(e.start_year)) return String(parseInt(e.start_year, 10));
       return e.occurred_at ? String(e.occurred_at).slice(0, 4) : null;
     }
@@ -254,7 +260,7 @@
     if (e.entry_type === 'countdown') { var nx = countdownInfo(e); return !!(nx && nx.days > 0); }
     if (e.entry_type === 'elapsed') return false;
     var tt = e.time_type || 'point';
-    if (tt === 'range') {
+    if (tt === 'range' || tt === 'ongoing') {
       var span = window.LifeCal ? LifeCal.entrySpan(e) : null;
       return !!(span && span.start > todayStr());
     }
@@ -278,6 +284,13 @@
       var today = todayStr();
       if (span.end < today) return '已过去';
       if (span.start > today) return e.start_precision === 'day' ? relativePhrase(span.start, today) : '未来计划';
+      return '进行中';
+    }
+    if (tt === 'ongoing') {
+      var spanO = window.LifeCal ? LifeCal.entrySpan(e) : null;
+      if (!spanO) return '';
+      var todayO = todayStr();
+      if (spanO.start > todayO) return '尚未开始';
       return '进行中';
     }
     if (tt === 'fuzzy') return '';
@@ -515,11 +528,8 @@
     } else {
       sub = fmtCN(info.targetDate);
     }
-    var pct = remainingPercent(info.progress);
     var kind = info.anniversary ? '纪念日（每年重复）' : (info.repeat ? (isLunarCountdown ? '农历倒计时（每年重复）' : '倒计时（每年重复）') : (isLunarCountdown ? '农历倒计时' : '倒计时'));
     return '<button type="button" class="lm-hero-card" data-action="open-entry" data-id="' + esc(e.id) + '">' +
-      '<div class="lm-hero-ring">' + ring(info.progress) +
-      '<div class="lm-ring-center"><b class="lm-ring-word lm-ring-pct">剩余 ' + pct + '%</b></div></div>' +
       '<div class="lm-hero-info"><div class="lm-hero-title">' + esc(e.title) + '</div>' +
       '<div class="lm-hero-label lm-hero-period">' + esc(phrase) + '</div>' +
       '<div class="lm-hero-sub">' + esc(sub) + '</div>' +
@@ -531,16 +541,17 @@
     var today = todayStr();
     var b = state.birthDate;
     if (b && parseYMD(b)) {
-      var days = daysBetween(b, today);
-      var pct = yearProgress(today);
-      if (days == null || days < 0) days = 0;
+      var cal = (window.LifeCal && LifeCal.compute) ? LifeCal.compute({ birthDate: b, today: today, lifespan: state.lifeExpectancy || 80 }) : null;
+      var ratio = cal ? cal.livedExactPct / 100 : yearProgress(today);
+      var pctText = cal ? cal.livedText : (Math.round(ratio * 100) + '%');
+      var lifeN = cal ? cal.lifespan : 80;
       var phrase = relativePhrase(b, today);
       return '<div class="lm-birth-card">' +
         '<div class="lm-birth-left"><div class="lm-birth-kicker">出生至今</div>' +
         '<div class="lm-birth-days lm-birth-period">' + esc(phrase) + '</div>' +
-        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 今年已过 ' + Math.round(pct * 100) + '%</div></div>' +
-        '<div class="lm-birth-right">' + ring(pct) + '</div>' +
-        '<button type="button" class="lm-mini-link" data-action="open-birth">修改</button></div>';
+        '<div class="lm-birth-sub">' + esc(fmtCN(b)) + ' · 已活占比 ' + esc(pctText) + '（总寿命 ' + lifeN + ' 岁）</div>' +
+        '<button type="button" class="lm-mini-link" data-action="open-birth">修改</button></div>' +
+        '<div class="lm-birth-right">' + ring(ratio) + '</div></div>';
     }
     return '<div class="lm-birth-card lm-birth-empty">' +
       '<div><div class="lm-birth-kicker">出生至今</div><div class="lm-birth-sub">设置出生日期后，按「已过去 X年X月X日」显示你来到世界的时间；只保存在本机。</div></div>' +
@@ -604,30 +615,13 @@
 
   /* ---------------- 时间线视图 ---------------- */
   function timelineItems() {
-    var today = todayStr();
-    var conv = convertedSourceMap();
     var items = [];
+    // 时间线只展示「人生事件」；倒计时 / 正计时仅在倒计时页展示
     state.entries.forEach(function (e) {
-      if (e.entry_type === 'event') {
-        var key = entrySortKey(e);
-        var y = entryDisplayYear(e) || '未知时间';
-        items.push({ e: e, date: key, kind: 'event', year: y, future: entryIsFutureEvent(e) });
-      } else if (e.entry_type === 'elapsed') {
-        if (!parseYMD(e.occurred_at)) return;
-        items.push({ e: e, date: e.occurred_at, kind: 'elapsed', year: e.occurred_at.slice(0, 4), future: daysBetween(today, e.occurred_at) > 0 });
-      } else if (e.entry_type === 'countdown') {
-        if (conv[e.id]) return;
-        var nx = countdownInfo(e); if (!nx) return;
-        var d = nx.targetDate;
-        // 非每年重复且已过期的目标仍按目标日显示在时间线；每年重复显示下一次日期
-        items.push({ e: e, date: d, kind: 'countdown', year: d.slice(0, 4), future: daysBetween(today, d) >= 0 || nx.days > 0, info: nx });
-      }
-    });
-    // 非每年重复已过期目标的 future 修正
-    items.forEach(function (it) {
-      if (it.kind === 'countdown' && it.e.entry_type === 'countdown' && !it.e.repeat_yearly) {
-        it.future = daysBetween(today, it.e.target_date) > 0;
-      }
+      if (e.entry_type !== 'event') return;
+      var key = entrySortKey(e);
+      var y = entryDisplayYear(e) || '未知时间';
+      items.push({ e: e, date: key, kind: 'event', year: y, future: entryIsFutureEvent(e) });
     });
     items.sort(function (a, b) {
       if (a.date < b.date) return -1;
@@ -647,6 +641,7 @@
       dateText = entryTimeLabel(e);
       badges.push(it.future ? '计划 / 心愿' : '人生事件');
       if (e.time_type === 'range') badges.push('时间段');
+      if (e.time_type === 'ongoing') badges.push(it.future ? '尚未开始' : '进行中');
       if (e.time_type === 'fuzzy') badges.push('模糊时间');
       if (e.repeat_yearly) badges.push('每年重复');
       extra = entryRelativeText(e);
@@ -681,7 +676,7 @@
   function renderTimelineView() {
     var items = timelineItems();
     if (!items.length) {
-      return '<div class="lm-empty">时间线还是空的。<br>记录过去的事、一个纪念日，或写下未来的计划与心愿；所有内容只保存在本机。</div>';
+      return '<div class="lm-empty">时间线还是空的。<br>时间线只展示「人生事件」；倒计时与正计时请在「倒计时」页查看。新建一个人生事件记录过去、正在进行中的事，或未来的计划与心愿。</div>';
     }
     var counts = {};
     items.forEach(function (it) { counts[it.year] = (counts[it.year] || 0) + 1; });
@@ -747,7 +742,7 @@
       var nx = nextOccurrence(e.occurred_at);
       if (nx) sub += ' · 每年重复' + (nx.days === 0 ? ' · 当天' : ' · 下次 ' + fmtCN(nx.date));
     }
-    return '<div class="lm-detail-hero date"><div class="lm-detail-date' + ((e.time_type === 'range' || e.time_type === 'fuzzy') ? ' small' : '') + '">' + esc(label) + '</div>' +
+    return '<div class="lm-detail-hero date"><div class="lm-detail-date' + ((e.time_type === 'range' || e.time_type === 'ongoing' || e.time_type === 'fuzzy') ? ' small' : '') + '">' + esc(label) + '</div>' +
       '<div class="lm-detail-hero-sub">' + esc(sub) + '</div></div>';
   }
   function renderSubEventDetail(s, depth) {
@@ -846,7 +841,7 @@
     return Object.assign({}, s, { children: (Array.isArray(s.children) ? s.children : []).map(cloneSub) });
   }
   function ensureDraftTimeEnums(obj) {
-    obj.time_type = ['point', 'range', 'fuzzy'].indexOf(obj.time_type) >= 0 ? obj.time_type : 'point';
+    obj.time_type = ['point', 'range', 'ongoing', 'fuzzy'].indexOf(obj.time_type) >= 0 ? obj.time_type : 'point';
     obj.time_precision = ['year', 'month', 'day'].indexOf(obj.time_precision) >= 0 ? obj.time_precision : 'day';
     obj.start_precision = ['year', 'month', 'day'].indexOf(obj.start_precision) >= 0 ? obj.start_precision : 'day';
     obj.end_precision = ['year', 'month', 'day'].indexOf(obj.end_precision) >= 0 ? obj.end_precision : 'day';
@@ -942,7 +937,8 @@
   function renderSubTimeFields(s) {
     var tt = s.time_type || 'point';
     var h = '<div class="lm-field"><label>时间类型</label><select class="lm-input" data-f="time_type" data-sub-change="1">' +
-      optionHtml('point', '时间点', tt === 'point') + optionHtml('range', '时间段', tt === 'range') + optionHtml('fuzzy', '模糊时间', tt === 'fuzzy') +
+      optionHtml('point', '时间点', tt === 'point') + optionHtml('range', '时间段', tt === 'range') +
+      optionHtml('ongoing', '开始至今', tt === 'ongoing') + optionHtml('fuzzy', '模糊时间', tt === 'fuzzy') +
       '</select></div>';
     if (tt === 'point') {
       var pr = s.time_precision || 'day';
@@ -958,6 +954,8 @@
         '</select></div><div class="lm-field"><label>时间</label>' + input + '</div></div>';
     } else if (tt === 'range') {
       h += renderSubRangeEndpoint(s, 'start', '开始时间') + renderSubRangeEndpoint(s, 'end', '结束时间');
+    } else if (tt === 'ongoing') {
+      h += renderSubRangeEndpoint(s, 'start', '开始时间') + '<div class="lm-hint">开始至今 · 进行中</div>';
     } else {
       h += renderSubFuzzyFields(s);
     }
@@ -971,7 +969,7 @@
     h += '<div class="lm-field"><label>备注 <span class="lm-optional">（可不填）</span></label><textarea class="lm-textarea" data-f="content" rows="2" maxlength="1000" placeholder="内部事件的小记录…">' + esc(s.content || '') + '</textarea></div>';
     h += renderSubTimeFields(s);
     var kids = Array.isArray(s.children) ? s.children : [];
-    if ((s.time_type || 'point') === 'range' && depth < 2) {
+    if (((s.time_type || 'point') === 'range' || (s.time_type || 'point') === 'ongoing') && depth < 2) {
       h += '<div class="lm-sub-children">' + kids.map(function (k, ki) { return renderSubEventEditor(k, ki, path + '.' + ki, depth + 1); }).join('') + '</div>';
       h += '<button type="button" class="lm-btn tiny ghost" data-action="sub-add-child" data-path="' + esc(path) + '">＋ 添加内部子事件（时间段）</button>';
     }
@@ -1019,12 +1017,18 @@
     }
     return h;
   }
+  function renderSubEventsSection(d, emptyHint) {
+    return '<div class="lm-field"><div class="lm-sec-head"><h3>内部事件</h3><span class="lm-count">' + (d.sub_events || []).length + ' 个</span></div>' +
+      '<div id="lmSubEvents" class="lm-subevents">' +
+      ((d.sub_events && d.sub_events.length) ? d.sub_events.map(function (s, i) { return renderSubEventEditor(s, i, String(i), 0); }).join('') : '<div class="lm-hint">' + esc(emptyHint) + '</div>') +
+      '</div><button type="button" class="lm-btn tiny ghost lm-add-sub" data-action="sub-add">＋ 添加内部事件</button></div>';
+  }
   function renderEdit() {
     var d = ui.draft; if (!d) { ui.screen = 'home'; return renderHome(); }
     var isNew = !d.id;
     var type = d.entry_type;
     var hint = '';
-    if (type === 'event') hint = '可以是过去发生的事，也可以是将来的计划或心愿。时间点可只填年/年月/年月日；时间段和模糊时间不会自动补全成具体日期。';
+    if (type === 'event') hint = '可以是过去发生的事、正在进行的事，也可以是将来的计划或心愿。时间点可只填年/年月/年月日；时间段、开始至今和模糊时间不会自动补全成具体日期。';
     if (type === 'countdown') hint = '选择阳历或农历并填写日期；农历会自动换算成下一次对应的阳历日期；支持每年重复（如生日、纪念日）。到期后可一键转为人生事件。';
     if (type === 'elapsed') hint = '填起点日期（例如入职、出发、开始某件事的那天）；显示从那天至今的 X年X月X日。正计时需要完整日期。';
     var h = '';
@@ -1050,13 +1054,15 @@
     }
     if (type === 'event') {
       h += '<div class="lm-field"><label>时间类型</label><div class="lm-type-seg lm-time-seg">' +
-        ['point', 'range', 'fuzzy'].map(function (tt) {
+        ['point', 'range', 'ongoing', 'fuzzy'].map(function (tt) {
           return '<button type="button" class="lm-type-btn' + (d.time_type === tt ? ' active' : '') + '" data-action="set-time-type" data-time-type="' + tt + '">' + TIME_TYPE_LABELS[tt] + '</button>';
         }).join('') + '</div>';
       if (d.time_type === 'point') {
         h += '<div class="lm-hint">时间点：精度可选年 / 年月 / 年月日；未填写的月、日不会自动补全。</div>';
       } else if (d.time_type === 'range') {
         h += '<div class="lm-hint">时间段：开始与结束各自保存精度；可添加多个内部事件，内部事件也可以继续是时间段；多个时间段允许重叠。</div>';
+      } else if (d.time_type === 'ongoing') {
+        h += '<div class="lm-hint">开始至今：只填开始时间，结束时间为「至今」；时间线显示为「XXXX年X月—至今」，并标记进行中。</div>';
       } else {
         h += '<div class="lm-hint">模糊时间：按你选择的描述记录，不会自动换算为具体日期。</div>';
       }
@@ -1095,10 +1101,10 @@
     } else if (d.time_type === 'range') {
       h += renderRangeEndpointTop(d, 'start', '开始时间');
       h += renderRangeEndpointTop(d, 'end', '结束时间');
-      h += '<div class="lm-field"><div class="lm-sec-head"><h3>内部事件</h3><span class="lm-count">' + (d.sub_events || []).length + ' 个</span></div>' +
-        '<div id="lmSubEvents" class="lm-subevents">' +
-        ((d.sub_events && d.sub_events.length) ? d.sub_events.map(function (s, i) { return renderSubEventEditor(s, i, String(i), 0); }).join('') : '<div class="lm-hint">还没有内部事件。时间段内可以添加多个事件，彼此的时间段允许重叠；每个内部事件独立保存时间精度。</div>') +
-        '</div><button type="button" class="lm-btn tiny ghost lm-add-sub" data-action="sub-add">＋ 添加内部事件</button></div>';
+      h += renderSubEventsSection(d, '还没有内部事件。时间段内可以添加多个事件，彼此的时间段允许重叠；每个内部事件独立保存时间精度。');
+    } else if (d.time_type === 'ongoing') {
+      h += renderRangeEndpointTop(d, 'start', '开始时间（至今仍在继续）');
+      h += renderSubEventsSection(d, '还没有内部事件。开始至今的人生事件也可以添加多个内部事件，彼此的时间段允许重叠。');
     } else {
       h += renderTopFuzzyFields(d);
       h += '<div class="lm-hint">模糊时间只保存你选择的年份/季节/旬或描述，不会自动换算为具体日期，也不会编造月日。</div>';
@@ -1200,7 +1206,7 @@
     var map = subFieldMap(node);
     if (map.title) s.title = map.title.value;
     if (map.content) s.content = map.content.value;
-    if (map.time_type) s.time_type = ['point', 'range', 'fuzzy'].indexOf(map.time_type.value) >= 0 ? map.time_type.value : 'point';
+    if (map.time_type) s.time_type = ['point', 'range', 'ongoing', 'fuzzy'].indexOf(map.time_type.value) >= 0 ? map.time_type.value : 'point';
     if (map.time_precision) s.time_precision = ['year', 'month', 'day'].indexOf(map.time_precision.value) >= 0 ? map.time_precision.value : 'day';
     if (map.point_value) {
       var valEl = map.point_value;
@@ -1215,11 +1221,11 @@
       s.time_day = (pr === 'day') ? d : null;
       s.occurred_at = (pr === 'day' && d) ? fmtYMD3(y, m, d) : null;
     }
-    if (s.time_type === 'range' || map.start_value || map.end_value) {
+    if (s.time_type === 'range' || s.time_type === 'ongoing' || map.start_value || map.end_value) {
       if (map.start_precision) s.start_precision = map.start_precision.value;
       if (map.end_precision) s.end_precision = map.end_precision.value;
       readSubValueInto(s, map, 'start');
-      readSubValueInto(s, map, 'end');
+      if (map.end_value) readSubValueInto(s, map, 'end');
     }
     if (s.time_type === 'fuzzy' || map.fuzzy_kind || map.fuzzy_text) {
       readSubFuzzyFrom(s, map);
@@ -1298,9 +1304,9 @@
           if (p) { d.time_year = p.y; d.time_month = p.m; d.time_day = p.d; d.occurred_at = fmtYMD3(p.y, p.m, p.d); }
           else { d.time_year = null; d.time_month = null; d.time_day = null; d.occurred_at = null; }
         }
-      } else if (d.time_type === 'range') {
+      } else if (d.time_type === 'range' || d.time_type === 'ongoing') {
         readTopRangeEndpoint(d, 'start');
-        readTopRangeEndpoint(d, 'end');
+        if (d.time_type === 'range') readTopRangeEndpoint(d, 'end');
         var subContainer = root.querySelector('#lmSubEvents');
         collectSubList(subContainer, d.sub_events || []);
       } else {
@@ -1361,7 +1367,7 @@
     render();
   }
   function setTimeType(tt) {
-    if (!ui.draft || ['point', 'range', 'fuzzy'].indexOf(tt) < 0) return;
+    if (!ui.draft || ['point', 'range', 'ongoing', 'fuzzy'].indexOf(tt) < 0) return;
     collectForm();
     ui.draft.time_type = tt;
     if (tt === 'point') { ui.draft.time_precision = ui.draft.time_precision || 'day'; }
@@ -1484,6 +1490,12 @@
       if (st.precision === 'day') out.occurred_at = fmtYMD3(st.year, st.month, st.day);
       return out;
     }
+    if (out.time_type === 'ongoing') {
+      var stO = endpointPayload(d, 'start', '开始');
+      out.start_precision = stO.precision; out.start_year = stO.year; out.start_month = stO.month; out.start_day = stO.day;
+      if (stO.precision === 'day') out.occurred_at = fmtYMD3(stO.year, stO.month, stO.day);
+      return out;
+    }
     // fuzzy
     var kind = cleanFuzzyKind(d.fuzzy_kind);
     var fy = parseInt(d.fuzzy_year, 10);
@@ -1591,7 +1603,7 @@
       fuzzy_month: timePayload.fuzzy_month != null ? timePayload.fuzzy_month : null,
       fuzzy_part: timePayload.fuzzy_part || null,
       fuzzy_text: timePayload.fuzzy_text || null,
-      sub_events: d.entry_type === 'event' && timePayload.time_type === 'range' ? (d.sub_events || []).map(cloneSub) : [],
+      sub_events: d.entry_type === 'event' && (timePayload.time_type === 'range' || timePayload.time_type === 'ongoing') ? (d.sub_events || []).map(cloneSub) : [],
       created_at: d.created_at || now
     };
     try {
@@ -1759,7 +1771,9 @@
     var range = LifeCal.lifeYearRange(state.birthDate, age);
     if (!range) return [];
     var out = [];
+    // 年历只展示「人生事件」；倒计时 / 正计时不进入年历
     state.entries.forEach(function (e) {
+      if (e.entry_type !== 'event') return;
       var span = LifeCal.entrySpan(e);
       if (span && LifeCal.overlaps(span, range)) out.push(e);
     });

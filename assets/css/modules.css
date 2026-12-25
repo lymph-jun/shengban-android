@@ -65,7 +65,7 @@
 .lm-birth-sub { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.55; }
 .lm-birth-right { width: 62px; height: 62px; flex: none; }
 .lm-birth-right .lm-ring { width: 100%; height: 100%; }
-.lm-mini-link { position: absolute; top: 10px; right: 12px; border: none; background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer; text-decoration: underline; padding: 2px; }
+.lm-mini-link { border: none; background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer; text-decoration: underline; padding: 3px 0 0; display: inline-block; }
 
 .lm-ring { display: block; overflow: visible; }
 .lm-ring-bg { stroke: rgba(255, 255, 255, 0.1); }
@@ -284,6 +284,7 @@
    v2.3 · 人生年历 / 时间类型（时间点·时间段·模糊时间）
    ============================================================ */
 .lm-time-seg { flex-wrap: nowrap; }
+.lm-time-seg .lm-type-btn { padding: 9px 3px; font-size: 11.5px; }
 .lm-time-locked { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025); }
 .lm-life-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); }
 .lm-life-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -345,3 +346,40 @@
 .lm-sub-detail-time { font-size: 10.5px; color: #c3b3ff; }
 .lm-sub-detail-content { font-size: 12px; color: var(--muted); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .lm-detail-date.small { justify-content: center; flex-wrap: wrap; font-size: 20px; line-height: 1.35; text-align: center; word-break: break-word; }
+
+/* ============================================================
+   v2.3.1 · 设置页文件夹体系（一级 / 二级）
+   ============================================================ */
+.sf-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0 0 11px; padding: 0 2px; font-size: 12px; }
+.sf-crumb { border: none; background: transparent; color: #c3b3ff; padding: 3px 2px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sf-crumb:active { opacity: 0.7; }
+.sf-crumb-sep { color: var(--muted-2); font-size: 11px; }
+.sf-crumb-current { color: var(--text); font-weight: 700; padding: 3px 2px; }
+.sf-home, .sf-body, .sf-sub-index { display: flex; flex-direction: column; gap: 11px; }
+.sf-home[hidden], .sf-body[hidden], .sf-sub-index[hidden], .sf-folder[hidden], .sf-subfolder[hidden] { display: none !important; }
+.sf-home-head { padding: 2px 2px 3px; }
+.sf-home-head h2 { margin: 0; font-size: 18px; line-height: 1.35; }
+.sf-home-head .sub { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.sf-card-list { display: flex; flex-direction: column; gap: 9px; }
+.sf-card {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 13px 13px;
+  border-radius: 16px; border: 1px solid var(--line-strong); background: var(--card);
+  color: inherit; text-align: left; cursor: pointer; transition: transform 0.12s ease, border-color 0.16s ease;
+}
+.sf-card:active { transform: scale(0.99); }
+.sf-card-icon {
+  width: 38px; height: 38px; border-radius: 12px; flex: none; display: flex; align-items: center; justify-content: center;
+  color: #c3b3ff; background: var(--accent-soft); border: 1px solid rgba(124, 92, 255, 0.22);
+}
+.sf-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sf-card-main b { font-size: 14px; line-height: 1.4; color: var(--text); }
+.sf-card-main span { font-size: 10.5px; line-height: 1.55; color: var(--muted); word-break: break-word; }
+.sf-card-arrow { color: var(--muted-2); font-size: 21px; line-height: 1; flex: none; }
+.sf-folder, .sf-subfolder { display: flex; flex-direction: column; gap: 11px; }
+.sf-folder[data-sf-folder] > .card:first-child, .sf-subfolder > .card:first-child { margin-top: 0; }
+@media (max-width: 400px) {
+  .sf-card { padding: 11px; gap: 9px; }
+  .sf-card-icon { width: 34px; height: 34px; border-radius: 10px; }
+  .sf-card-main b { font-size: 13.5px; }
+}
+.sf-folder > .card, .sf-subfolder > .card, #settingsMemoryRoot .card, #settingsDataRoot .card { margin-bottom: 0; }

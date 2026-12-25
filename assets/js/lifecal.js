@@ -181,24 +181,30 @@
     var ymd = fmtYMD(y, m, d);
     return { start: ymd, end: ymd };
   }
-  function boundsForRange(e) {
-    function endpoint(prefix, isEnd) {
-      var precision = e[prefix + '_precision'] || 'day';
-      var y = parseInt(e[prefix + '_year'], 10), m = parseInt(e[prefix + '_month'], 10), d = parseInt(e[prefix + '_day'], 10);
-      if (!(y >= 1000 && y <= 9999)) return null;
-      if (precision === 'year') {
-        return isEnd ? fmtYMD(y, 12, 31) : fmtYMD(y, 1, 1);
-      }
-      if (precision === 'month') {
-        if (!(m >= 1 && m <= 12)) return null;
-        return isEnd ? fmtYMD(y, m, daysInMonth(y, m)) : fmtYMD(y, m, 1);
-      }
-      if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= daysInMonth(y, m))) return null;
-      return fmtYMD(y, m, d);
+  function endpointBound(e, prefix, isEnd) {
+    var precision = e[prefix + '_precision'] || 'day';
+    var y = parseInt(e[prefix + '_year'], 10), m = parseInt(e[prefix + '_month'], 10), d = parseInt(e[prefix + '_day'], 10);
+    if (!(y >= 1000 && y <= 9999)) return null;
+    if (precision === 'year') {
+      return isEnd ? fmtYMD(y, 12, 31) : fmtYMD(y, 1, 1);
     }
-    var start = endpoint('start', false), end = endpoint('end', true);
+    if (precision === 'month') {
+      if (!(m >= 1 && m <= 12)) return null;
+      return isEnd ? fmtYMD(y, m, daysInMonth(y, m)) : fmtYMD(y, m, 1);
+    }
+    if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= daysInMonth(y, m))) return null;
+    return fmtYMD(y, m, d);
+  }
+  function boundsForRange(e) {
+    var start = endpointBound(e, 'start', false), end = endpointBound(e, 'end', true);
     if (!start || !end || end < start) return null;
     return { start: start, end: end };
+  }
+  function boundsForOngoing(e) {
+    var start = endpointBound(e, 'start', false);
+    if (!start) return null;
+    var today = todayStr();
+    return { start: start, end: start > today ? start : today };
   }
   function boundsForFuzzy(e) {
     var kind = e.fuzzy_kind || 'custom';
@@ -237,6 +243,7 @@
     }
     var tt = e.time_type || 'point';
     if (tt === 'range') return boundsForRange(e);
+    if (tt === 'ongoing') return boundsForOngoing(e);
     if (tt === 'fuzzy') return boundsForFuzzy(e);
     return boundsForPoint(e);
   }

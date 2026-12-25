@@ -93,6 +93,20 @@
       }
     } catch (e) {}
   }
+  // 反向同步：把声音档案中已就绪的自有音色补回主应用「我的声音」列表，避免只保留最近导入的一个
+  async function syncSelfLegacyFromProfiles() {
+    try {
+      var self = await VoiceDB.getSelfPersona(); if (!self) return;
+      var profiles = await VoiceDB.listVoiceProfiles(self.id);
+      (profiles || []).filter(function (p) { return p.status === 'ready' && p.provider_voice_id && ['siliconflow', 'minimax', 'stepfun', 'elevenlabs'].indexOf(p.provider) >= 0; }).forEach(function (p) {
+        try {
+          if (window.VoiceMateBridge && typeof window.VoiceMateBridge.addLegacyVoice === 'function') {
+            window.VoiceMateBridge.addLegacyVoice({ provider: p.provider, voice: p.provider_voice_id, name: p.name || '声音', createdAt: p.created_at ? new Date(p.created_at).getTime() : undefined });
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+  }
   async function setBinding(profileId, personaId) {
     var pid = personaId || ui.personaId;
     var prefs = await VoiceDB.getPreferences();
@@ -207,7 +221,7 @@
     var persona = ui.persona;
     var authed = isAuthed();
     if (ui.scope !== 'self') {
-      // 别人 → 人物档案 → 声音：只保留「导入已有音色（已有克隆声音）」
+      // 别人 → 人物档案 → 声音：导入已有音色 + 已导入音色列表（可切换绑定，不会只保留最近导入的一个）
       var unOther = unimportedLegacy();
       var oh = '<div class="vp-panel vp-other-import">' +
         '<div class="mm-panel-head"><div><h3>导入已有音色</h3>' +
@@ -219,6 +233,15 @@
           unOther.map(function (x) { return '<button type="button" class="mm-btn tiny primary" data-vp-action="import-legacy" data-voice-id="' + esc(x.id) + '">导入「' + esc(x.name) + '」</button>'; }).join('') + '</div>';
       } else {
         oh += '<div class="mm-empty">暂无可导入的已有克隆音色。请先在「我的 → 声音」中克隆或添加音色，再回来导入。</div>';
+      }
+      oh += '</div>';
+      oh += '<div class="vp-panel vp-other-imported">' +
+        '<div class="mm-panel-head"><div><h3>已导入的声音 <span class="mm-count">' + (ui.profiles || []).length + '</span></h3>' +
+        '<p class="mm-hint">已导入的音色都会保留在这里，可随时切换绑定；之前导入的音色不会消失。</p></div></div>';
+      if (ui.profiles && ui.profiles.length) {
+        oh += '<div class="vp-list">' + ui.profiles.map(profileCard).join('') + '</div>';
+      } else {
+        oh += '<div class="mm-empty">还没有导入的声音；从上方选择已有克隆音色即可导入。</div>';
       }
       oh += '</div>';
       root.innerHTML = '<div class="mm-module mm-p0 vp-module">' + oh + '</div>';
@@ -550,6 +573,6 @@
   }
   window.VoiceProfiles = {
     mount: mount, refresh: refresh, resolveForPersona: resolveForPersona, markFailed: markFailed,
-    syncSelfFromLegacy: syncSelfFromLegacy, setBinding: setBinding
+    syncSelfFromLegacy: syncSelfFromLegacy, syncSelfLegacyFromProfiles: syncSelfLegacyFromProfiles, setBinding: setBinding
   };
 })();

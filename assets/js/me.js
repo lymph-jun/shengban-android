@@ -40,6 +40,9 @@
         if (window.VoiceProfiles && typeof VoiceProfiles.syncSelfFromLegacy === 'function') {
           try { await VoiceProfiles.syncSelfFromLegacy(); } catch (e) {}
         }
+        if (window.VoiceProfiles && typeof VoiceProfiles.syncSelfLegacyFromProfiles === 'function') {
+          try { await VoiceProfiles.syncSelfLegacyFromProfiles(); } catch (e) {}
+        }
         try {
           var prefs = await VoiceDB.getPreferences();
           var bindings = Object.assign({}, prefs.personaVoiceBindings || {});

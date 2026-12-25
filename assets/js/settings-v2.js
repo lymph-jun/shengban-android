@@ -1,10 +1,15 @@
-/* 声伴 VoiceMate · 设置页 v2（记忆注入/抽取开关、可恢复快照回收站、完整备份、删除/恢复/彻底删除/注入审计）
+/* 声伴 VoiceMate · 设置页 v2
+ * 设置文件夹体系：一级文件夹（API 与模型 / 人设与对话 / 记忆与自动化 / 数据与隐私）→ 二级文件夹 → 设置项卡片。
+ * 记忆注入/抽取开关、可恢复快照回收站、完整备份、删除/恢复/彻底删除/注入审计。
  * 注意：时间显示格式设置已移除；时间差统一由时间表显示为 X年X月X日。
  */
 (function () {
   'use strict';
   if (window.SettingsV2) return;
-  var root = null, bound = false;
+  var viewRoot = null, memoryRoot = null, dataRoot = null, bound = false;
+  var folderBound = false, folderHome = null, folderNav = null, folderBody = null, subIndexEl = null;
+  var folderState = { folder: null, sub: null };
+  var FOLDER_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function scopeLabel(scope) {
@@ -66,9 +71,129 @@
     }).join('') + '</ul>';
   }
 
+  /* ---------------- 设置文件夹导航（一级 / 二级） ---------------- */
+  function allFolders() {
+    if (!folderBody) return [];
+    return Array.prototype.slice.call(folderBody.querySelectorAll('.sf-folder[data-sf-folder]'));
+  }
+  function metaOf(el, prefix) {
+    return {
+      id: el.getAttribute(prefix === 'sub' ? 'data-sf-subfolder' : 'data-sf-folder') || '',
+      title: el.getAttribute(prefix === 'sub' ? 'data-sf-title' : 'data-sf-title') || '文件夹',
+      desc: el.getAttribute(prefix === 'sub' ? 'data-sf-desc' : 'data-sf-desc') || ''
+    };
+  }
+  function directSubfolders(folderEl) {
+    if (!folderEl) return [];
+    return Array.prototype.slice.call(folderEl.children).filter(function (el) {
+      return el && el.classList && el.classList.contains('sf-subfolder');
+    });
+  }
+  function folderCardHtml(id, title, desc, actionAttr, actionVal, icon) {
+    return '<button type="button" class="sf-card" ' + actionAttr + '="' + esc(actionVal) + '">' +
+      '<span class="sf-card-icon">' + (icon || FOLDER_SVG) + '</span>' +
+      '<span class="sf-card-main"><b>' + esc(title) + '</b>' + (desc ? '<span>' + esc(desc) + '</span>' : '') + '</span>' +
+      '<span class="sf-card-arrow">›</span></button>';
+  }
+  function renderFolderHome() {
+    folderState = { folder: null, sub: null };
+    if (!folderBody || !folderHome) return;
+    folderBody.hidden = true;
+    folderHome.hidden = false;
+    folderHome.innerHTML = '<div class="sf-home-head"><h2>全部设置</h2><p class="sub">按文件夹整理的本地设置；需要 API Key 的配置统一在「API 与模型」中。</p></div>' +
+      '<div class="sf-card-list">' + allFolders().map(function (f) {
+        var m = metaOf(f, 'folder');
+        return folderCardHtml('folder', m.title, m.desc, 'data-sf-folder-open', m.id, f.getAttribute('data-sf-icon-html') || FOLDER_SVG);
+      }).join('') + '</div>';
+    if (folderNav) folderNav.innerHTML = '<span class="sf-crumb-current">设置</span>';
+    scrollSettingsTop();
+  }
+  function renderSubfolderIndex(folderEl) {
+    var folderMeta = metaOf(folderEl, 'folder');
+    var subs = directSubfolders(folderEl);
+    subIndexEl.hidden = false;
+    subIndexEl.innerHTML = '<div class="sf-home-head"><h2>' + esc(folderMeta.title) + '</h2>' + (folderMeta.desc ? '<p class="sub">' + esc(folderMeta.desc) + '</p>' : '') + '</div>' +
+      '<div class="sf-card-list">' + subs.map(function (s) {
+        var m = metaOf(s, 'sub');
+        return folderCardHtml('sub', m.title, m.desc, 'data-sf-subfolder-open', m.id, s.getAttribute('data-sf-icon-html') || FOLDER_SVG);
+      }).join('') + '</div>';
+  }
+  function renderBreadcrumb(folderEl, subEl) {
+    if (!folderNav) return;
+    var m = folderEl ? metaOf(folderEl, 'folder') : null;
+    var sm = subEl ? metaOf(subEl, 'sub') : null;
+    var hasSubs = folderEl ? directSubfolders(folderEl).length > 0 : false;
+    var h = '<button type="button" class="sf-crumb" data-sf-nav-root="1">设置</button>';
+    if (m) h += '<span class="sf-crumb-sep">›</span><button type="button" class="sf-crumb" data-sf-nav-folder="1">' + esc(m.title) + '</button>';
+    if (sm) h += '<span class="sf-crumb-sep">›</span><span class="sf-crumb-current">' + esc(sm.title) + '</span>';
+    else if (m && hasSubs) h += '<span class="sf-crumb-sep">›</span><span class="sf-crumb-current">全部</span>';
+    folderNav.innerHTML = h;
+  }
+  function syncFolderView() {
+    if (!folderBody || !folderHome) return;
+    if (!folderState.folder) { renderFolderHome(); return; }
+    var folders = allFolders();
+    var folderEl = folders.filter(function (f) { return f.getAttribute('data-sf-folder') === folderState.folder; })[0];
+    if (!folderEl) { renderFolderHome(); return; }
+    var subs = directSubfolders(folderEl);
+    folderHome.hidden = true;
+    folderBody.hidden = false;
+    var chooseSub = null;
+    if (subs.length) {
+      if (folderState.sub) {
+        chooseSub = subs.filter(function (s) { return s.getAttribute('data-sf-subfolder') === folderState.sub; })[0] || null;
+        if (!chooseSub) folderState.sub = null;
+      }
+      if (chooseSub) {
+        subIndexEl.hidden = true;
+        folderEl.hidden = false;
+        subs.forEach(function (s) { s.hidden = s !== chooseSub; });
+      } else {
+        subIndexEl.hidden = false;
+        folderEl.hidden = true;
+        renderSubfolderIndex(folderEl);
+      }
+    } else {
+      subIndexEl.hidden = true;
+      folderEl.hidden = false;
+    }
+    folders.forEach(function (f) { if (f !== folderEl) f.hidden = true; });
+    renderBreadcrumb(folderEl, chooseSub);
+  }
+  function openFolder(id) {
+    folderState.folder = id || null; folderState.sub = null;
+    syncFolderView(); scrollSettingsTop();
+  }
+  function openSubfolder(folderId, subId) {
+    folderState.folder = folderId || folderState.folder; folderState.sub = subId || null;
+    syncFolderView(); scrollSettingsTop();
+  }
+  function scrollSettingsTop() {
+    try { var v = document.getElementById('view-settings'); if (v) v.scrollTop = 0; } catch (e) {}
+  }
+  function bindFolders() {
+    if (folderBound || !viewRoot) return;
+    folderBound = true;
+    viewRoot.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest) return;
+      var fo = target.closest('[data-sf-folder-open]');
+      if (fo) { openFolder(fo.getAttribute('data-sf-folder-open')); return; }
+      var su = target.closest('[data-sf-subfolder-open]');
+      if (su) { openSubfolder(folderState.folder, su.getAttribute('data-sf-subfolder-open')); return; }
+      var nr = target.closest('[data-sf-nav-root]');
+      if (nr) { renderFolderHome(); return; }
+      var nf = target.closest('[data-sf-nav-folder]');
+      if (nf) { openFolder(folderState.folder); return; }
+    });
+    renderFolderHome();
+  }
+
+  /* ---------------- 内容渲染 ---------------- */
   async function render() {
-    if (!root) root = document.getElementById('settingsV2');
-    if (!root) return;
+    if (!memoryRoot) memoryRoot = document.getElementById('settingsMemoryRoot');
+    if (!dataRoot) dataRoot = document.getElementById('settingsDataRoot');
+    if (!memoryRoot || !dataRoot) return;
     var prefs = {};
     try { prefs = await VoiceDB.getPreferences(); } catch (e) {}
     var allLogs = [];
@@ -111,12 +236,14 @@
       ? snapshots.map(snapshotHtml).join('')
       : '<div class="mm-empty">回收站是空的。清空数据、删除人物/记录/记忆/声音档案或拒绝抽取候选时，会自动在这里生成可恢复快照。</div>';
 
-    root.innerHTML =
+    memoryRoot.innerHTML =
       '<section class="card v2-card">' +
         '<div class="card-head"><div><h2>记忆与抽取</h2><p class="sub">上下文注入与自动抽取（纯本地处理）</p></div></div>' +
         '<label class="v2-check-row"><input type="checkbox" id="v2MemoryInjection"' + (injection ? ' checked' : '') + '><span>在对话/语音通话中注入已记录的记忆、时间表与共同经历（按当前对话对象；≤400 字；250ms 超时静默降级；关闭后不注入、不记录注入日志）</span></label>' +
         '<label class="v2-check-row"><input type="checkbox" id="v2ExtractionEnabled"' + (extractionEnabled ? ' checked' : '') + '><span>对话后自动抽取记忆候选（低置信度/无原文依据不存；未归属不猜；只进入待确认队列，默认开启，可随时关闭以节省调用）</span></label>' +
-      '</section>' +
+      '</section>';
+
+    dataRoot.innerHTML =
       '<section class="card v2-card">' +
         '<div class="card-head"><div><h2>数据与删除</h2><p class="sub">软删除 + 本地快照回收站 + 完整备份</p></div></div>' +
         '<p class="hint">「清空我的」「清空别人」「清空全部」以及删除人物/时间表/记忆/声音档案/抽取候选时，会先自动创建本地快照移入回收站（记录批次、时间、范围与摘要），并写入删除审计。只有点击「彻底删除」并二次确认后才会物理抹除快照；默认保留最近 10 批，可配置 1–100 批。清空「我的」仍保留聊天记录与设置/API Key；清空「别人」会删除别人的聊天记录；清空「全部」会删除全部业务数据与设置/API Key/聊天记录，但保留回收站快照与审计。</p>' +
@@ -145,6 +272,8 @@
         '<div class="v2-audit"><h3>彻底删除审计</h3>' + auditListHtml(hardLogs, '暂无彻底删除记录。', 'hard') + '</div>' +
         '<div class="v2-audit"><h3>注入审计</h3>' + injAuditHtml + '</div>' +
       '</section>';
+
+    syncFolderView();
   }
 
   async function onRootClick(e) {
@@ -231,11 +360,21 @@
     }
   }
   function init() {
-    root = document.getElementById('settingsV2');
-    if (!root || bound) { if (root && !bound) render(); return; }
-    bound = true;
-    root.addEventListener('click', function (e) { void onRootClick(e); });
-    root.addEventListener('change', function (e) { void onRootChange(e); });
+    viewRoot = document.getElementById('view-settings');
+    memoryRoot = document.getElementById('settingsMemoryRoot');
+    dataRoot = document.getElementById('settingsDataRoot');
+    folderHome = document.getElementById('settingsFolderHome');
+    folderNav = document.getElementById('settingsFolderNav');
+    folderBody = document.getElementById('settingsFolderBody');
+    subIndexEl = document.getElementById('settingsFolderSubIndex');
+    if (!viewRoot) return;
+    if (!bound) {
+      bound = true;
+      viewRoot.addEventListener('click', function (e) { void onRootClick(e); });
+      viewRoot.addEventListener('change', function (e) { void onRootChange(e); });
+    }
+    if (!folderBody) return;
+    bindFolders();
     void render();
   }
   async function refresh() { try { await render(); } catch (e) {} }

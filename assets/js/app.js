@@ -915,6 +915,7 @@
       state.currentVoiceId = voice.id;
       ttsCache.clear(); ++speakSeq; stopPlayback();
       saveState();
+      try { if (window.VoiceProfiles && typeof VoiceProfiles.syncSelfFromLegacy === 'function') VoiceProfiles.syncSelfFromLegacy(); } catch (e) {}
       if (res.requiresVerification) toast('克隆已创建，但 ElevenLabs 提示该声音需要验证后才能使用', 'error');
       else toast('克隆成功，已设为当前声音', 'ok');
       resetSample(true);
@@ -2377,7 +2378,7 @@
           if (!v || ['siliconflow', 'minimax', 'stepfun', 'elevenlabs'].indexOf(v.provider) < 0 || !v.voice) return null;
           var dup = state.voices.filter(function (x) { return x.provider === v.provider && x.voice === v.voice; })[0];
           if (dup) return dup;
-          var voice = { id: 'v-' + uid(), name: String(v.name || '声音').slice(0, 20), provider: v.provider, voice: v.voice, createdAt: Date.now() };
+          var voice = { id: 'v-' + uid(), name: String(v.name || '声音').slice(0, 20), provider: v.provider, voice: v.voice, createdAt: Number(v.createdAt) || Date.now() };
           state.voices.unshift(voice);
           saveState(); renderVoiceArea(); renderChatHeader(); updateHeader();
           return voice;
