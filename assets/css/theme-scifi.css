@@ -266,3 +266,53 @@
 .v2-snap-meta { font-size: 10.5px; color: var(--muted); line-height: 1.55; }
 .v2-snap-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
 .v2-recycle .hint, .v2-backup .hint { margin: 0; }
+
+/* 倒计时圆圈：剩余时间百分比 / 精简桌面小部件入口 */
+.lm-scifi .lm-ring-center b.lm-ring-pct,
+.lm-ring-center b.lm-ring-pct { font-size: 10.5px; font-weight: 800; letter-spacing: 0; color: #bfe9ff; }
+.lm-detail-hero-center b.lm-ring-pct { font-size: 20px; font-weight: 800; letter-spacing: 0; color: #dff7ff; }
+.lm-scifi .lm-detail-hero-center b.lm-ring-pct { font-size: 20px; font-weight: 800; letter-spacing: 0; color: #dff7ff; }
+.lm-detail-hero .lm-detail-hero-center { line-height: 1; }
+
+/* ---------------- v2.3 人生年历 / 时间类型 ---------------- */
+.lm-scifi .lm-life-card,
+.lm-scifi .lm-life-year-panel {
+  border: 1px solid var(--lm-line);
+  background: linear-gradient(145deg, rgba(22, 28, 60, 0.72) 0%, rgba(10, 13, 30, 0.82) 100%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.lm-scifi .lm-life-title,
+.lm-scifi .lm-life-stat-v,
+.lm-scifi .lm-life-year-head b,
+.lm-scifi .lm-life-entry-main b { color: var(--lm-ink); }
+.lm-scifi .lm-life-sub,
+.lm-scifi .lm-life-stat-k,
+.lm-scifi .lm-life-stat-s,
+.lm-scifi .lm-life-progress-sub,
+.lm-scifi .lm-life-grid-head,
+.lm-scifi .lm-life-legend,
+.lm-scifi .lm-life-year-head span,
+.lm-scifi .lm-life-entry-main span,
+.lm-scifi .lm-subevent-head b,
+.lm-scifi .lm-sub-detail-content { color: var(--lm-dim); }
+.lm-scifi .lm-life-stat { border-color: var(--lm-line); background: rgba(99, 230, 255, 0.04); }
+.lm-scifi .lm-life-stat-v { font-family: ui-monospace, "SFMono-Regular", "Roboto Mono", Menlo, Consolas, monospace; text-shadow: 0 0 12px rgba(99, 230, 255, 0.3); }
+.lm-scifi .lm-life-stat-v.small,
+.lm-scifi .lm-life-progress-top b,
+.lm-scifi .lm-sub-detail-time { color: #8fe9ff; }
+.lm-scifi .lm-life-progress-top { color: var(--lm-dim); }
+.lm-scifi .lm-life-track { background: rgba(177, 140, 255, 0.14); }
+.lm-scifi .lm-life-track i { background: linear-gradient(90deg, #427dff, #63e6ff); box-shadow: 0 0 10px rgba(99, 230, 255, 0.42); }
+.lm-scifi .lm-life-cell { transition: none; }
+.lm-scifi .lm-life-cell.past { background: linear-gradient(145deg, rgba(177, 140, 255, 0.42), rgba(66, 125, 255, 0.22)); border-color: rgba(177, 140, 255, 0.35); color: #f0ecff; }
+.lm-scifi .lm-life-cell.future { background: rgba(99, 230, 255, 0.035); border-color: rgba(99, 230, 255, 0.1); color: var(--lm-dim); }
+.lm-scifi .lm-life-cell.current { border-color: var(--lm-neon); background: linear-gradient(145deg, rgba(99, 230, 255, 0.28), rgba(177, 140, 255, 0.35)); color: #fff; box-shadow: 0 0 0 2px rgba(99, 230, 255, 0.14), 0 0 14px rgba(99, 230, 255, 0.5); }
+.lm-scifi .lm-life-cell.selected { outline-color: #ffcf5c; }
+.lm-scifi .lm-life-disclaimer { border-color: var(--lm-line); background: rgba(99, 230, 255, 0.05); color: var(--lm-dim); }
+.lm-scifi .lm-subevent,
+.lm-scifi .lm-sub-detail,
+.lm-scifi .lm-life-entry { border-color: var(--lm-line); background: rgba(9, 12, 28, 0.5); }
+.lm-scifi .lm-time-locked { border-color: var(--lm-line); background: rgba(99, 230, 255, 0.04); color: var(--lm-dim); }
+.lm-scifi .lm-sub-children { border-left-color: var(--lm-line); }

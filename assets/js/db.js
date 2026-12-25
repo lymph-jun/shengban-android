@@ -27,6 +27,212 @@
     return [];
   }
 
+  /* ---------------- 时间类型（v4：时间点 / 时间段 / 模糊时间） ---------------- */
+  function toInt(v) { var n = parseInt(v, 10); return isFinite(n) ? n : null; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function validYear(y) { return y >= 1000 && y <= 9999; }
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function checkYMD(y, m, d) {
+    y = toInt(y); m = toInt(m); d = toInt(d);
+    if (!validYear(y) || !(m >= 1 && m <= 12) || !(d >= 1)) return null;
+    if (d > daysInMonth(y, m)) return null;
+    return { y: y, m: m, d: d };
+  }
+  function fmtYMD3(y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); }
+  function parseYMDStrict(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
+    if (!m) return null;
+    return checkYMD(+m[1], +m[2], +m[3]);
+  }
+  function parseJsonArray(v) {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string') { try { var a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) {} }
+    return [];
+  }
+  function emptyTimeFields() {
+    return {
+      time_type: 'point', time_precision: 'day', time_year: null, time_month: null, time_day: null,
+      start_precision: null, start_year: null, start_month: null, start_day: null,
+      end_precision: null, end_year: null, end_month: null, end_day: null,
+      fuzzy_kind: null, fuzzy_year: null, fuzzy_season: null, fuzzy_month: null, fuzzy_part: null, fuzzy_text: null
+    };
+  }
+  function clearRangeAndFuzzy(out) {
+    out.start_precision = null; out.start_year = null; out.start_month = null; out.start_day = null;
+    out.end_precision = null; out.end_year = null; out.end_month = null; out.end_day = null;
+    out.fuzzy_kind = null; out.fuzzy_year = null; out.fuzzy_season = null;
+    out.fuzzy_month = null; out.fuzzy_part = null; out.fuzzy_text = null;
+  }
+  function normalizeEventTime(e) {
+    e = e || {};
+    var tt = ['point', 'range', 'fuzzy'].indexOf(e.time_type) >= 0 ? e.time_type : 'point';
+    var out = emptyTimeFields();
+    out.time_type = tt;
+    var baseP = parseYMDStrict(e.occurred_at);
+    if (tt === 'point') {
+      var precision = ['year', 'month', 'day'].indexOf(e.time_precision) >= 0 ? e.time_precision : 'day';
+      out.time_precision = precision;
+      if (precision === 'day') {
+        var p = baseP;
+        if (!p) p = checkYMD(e.time_year, e.time_month, e.time_day);
+        if (!p) throw new Error('请选择有效的发生日期');
+        out.time_year = p.y; out.time_month = p.m; out.time_day = p.d;
+        out.occurred_at = fmtYMD3(p.y, p.m, p.d);
+      } else if (precision === 'month') {
+        var y = toInt(e.time_year); var m = toInt(e.time_month);
+        if (!validYear(y) && baseP) { y = baseP.y; m = baseP.m; }
+        if (!validYear(y) || !(m >= 1 && m <= 12)) throw new Error('请选择有效的发生年月');
+        out.time_year = y; out.time_month = m; out.time_day = null;
+        out.occurred_at = null;
+      } else {
+        var y2 = toInt(e.time_year);
+        if (!validYear(y2) && baseP) y2 = baseP.y;
+        if (!validYear(y2)) throw new Error('请选择有效的发生年份');
+        out.time_year = y2; out.time_month = null; out.time_day = null;
+        out.occurred_at = null;
+      }
+      clearRangeAndFuzzy(out);
+      return out;
+    }
+    if (tt === 'range') {
+      out.time_precision = null; out.time_year = null; out.time_month = null; out.time_day = null;
+      function endpoint(prefix, label) {
+        var pr = ['year', 'month', 'day'].indexOf(e[prefix + '_precision']) >= 0 ? e[prefix + '_precision'] : 'day';
+        var y = toInt(e[prefix + '_year']); var m = toInt(e[prefix + '_month']); var d = toInt(e[prefix + '_day']);
+        if (pr === 'year') {
+          if (!validYear(y)) throw new Error('请选择有效的时间段' + label + '年份');
+          return { precision: 'year', y: y, m: null, d: null };
+        }
+        if (pr === 'month') {
+          if (!validYear(y) || !(m >= 1 && m <= 12)) throw new Error('请选择有效的时间段' + label + '年月');
+          return { precision: 'month', y: y, m: m, d: null };
+        }
+        var p = checkYMD(y, m, d);
+        if (!p) throw new Error('请选择有效的时间段' + label + '日期');
+        return { precision: 'day', y: p.y, m: p.m, d: p.d };
+      }
+      var st = endpoint('start', '开始');
+      var en = endpoint('end', '结束');
+      function lower(ep) {
+        if (ep.precision === 'year') return Date.UTC(ep.y, 0, 1);
+        if (ep.precision === 'month') return Date.UTC(ep.y, ep.m - 1, 1);
+        return Date.UTC(ep.y, ep.m - 1, ep.d);
+      }
+      function upper(ep) {
+        if (ep.precision === 'year') return Date.UTC(ep.y, 11, 31);
+        if (ep.precision === 'month') return Date.UTC(ep.y, ep.m, 0);
+        return Date.UTC(ep.y, ep.m - 1, ep.d);
+      }
+      if (upper(en) < lower(st)) throw new Error('时间段结束不能早于开始');
+      out.start_precision = st.precision; out.start_year = st.y; out.start_month = st.m; out.start_day = st.d;
+      out.end_precision = en.precision; out.end_year = en.y; out.end_month = en.m; out.end_day = en.d;
+      out.occurred_at = st.precision === 'day' ? fmtYMD3(st.y, st.m, st.d) : null;
+      // range 与 fuzzy 字段互斥
+      out.fuzzy_kind = null; out.fuzzy_year = null; out.fuzzy_season = null;
+      out.fuzzy_month = null; out.fuzzy_part = null; out.fuzzy_text = null;
+      return out;
+    }
+    // fuzzy
+    var kind = ['year', 'season', 'month_part', 'approx', 'custom'].indexOf(e.fuzzy_kind) >= 0 ? e.fuzzy_kind : 'custom';
+    var fy = toInt(e.fuzzy_year);
+    if (fy !== null && !validYear(fy)) throw new Error('请选择有效的年份');
+    var season = null, fmonth = null, part = null, text = null;
+    if (kind === 'year') {
+      if (fy === null) throw new Error('请填写模糊时间的年份');
+    } else if (kind === 'season') {
+      if (fy === null) throw new Error('请填写模糊时间的年份');
+      if (['spring', 'summer', 'autumn', 'winter'].indexOf(e.fuzzy_season) < 0) throw new Error('请选择模糊时间的季节');
+      season = e.fuzzy_season;
+    } else if (kind === 'month_part') {
+      if (fy === null) throw new Error('请填写模糊时间的年份');
+      fmonth = toInt(e.fuzzy_month);
+      if (!(fmonth >= 1 && fmonth <= 12)) throw new Error('请选择模糊时间的月份');
+      if (['early', 'mid', 'late'].indexOf(e.fuzzy_part) < 0) throw new Error('请选择模糊时间的上中下旬');
+      part = e.fuzzy_part;
+    } else {
+      text = String(e.fuzzy_text == null ? '' : e.fuzzy_text).trim().slice(0, 120);
+      if (!text) throw new Error('请填写模糊时间描述');
+    }
+    out.time_type = 'fuzzy';
+    out.time_precision = 'fuzzy';
+    out.time_year = null; out.time_month = null; out.time_day = null;
+    out.start_precision = null; out.start_year = null; out.start_month = null; out.start_day = null;
+    out.end_precision = null; out.end_year = null; out.end_month = null; out.end_day = null;
+    out.fuzzy_kind = kind; out.fuzzy_year = fy; out.fuzzy_season = season;
+    out.fuzzy_month = fmonth; out.fuzzy_part = part; out.fuzzy_text = text;
+    out.occurred_at = null;
+    return out;
+  }
+  function normalizeSubEvent(s, depth) {
+    if (!s || typeof s !== 'object') throw new Error('内部事件无效');
+    var title = String(s.title == null ? '' : s.title).trim().slice(0, 60);
+    if (!title) throw new Error('请填写内部事件标题');
+    var spec = normalizeEventTime(s);
+    var rec = {
+      id: typeof s.id === 'string' && s.id ? s.id : uid('s_'),
+      title: title,
+      content: String(s.content == null ? '' : s.content).slice(0, 1000),
+      time_type: spec.time_type,
+      time_precision: spec.time_precision,
+      time_year: spec.time_year, time_month: spec.time_month, time_day: spec.time_day,
+      occurred_at: spec.occurred_at || null,
+      start_precision: spec.start_precision, start_year: spec.start_year, start_month: spec.start_month, start_day: spec.start_day,
+      end_precision: spec.end_precision, end_year: spec.end_year, end_month: spec.end_month, end_day: spec.end_day,
+      fuzzy_kind: spec.fuzzy_kind, fuzzy_year: spec.fuzzy_year, fuzzy_season: spec.fuzzy_season,
+      fuzzy_month: spec.fuzzy_month, fuzzy_part: spec.fuzzy_part, fuzzy_text: spec.fuzzy_text,
+      children: []
+    };
+    var kids = parseJsonArray(s.children);
+    if (depth < 2 && kids.length) rec.children = kids.slice(0, 20).map(function (k) { return normalizeSubEvent(k, depth + 1); });
+    return rec;
+  }
+  function migrateLifeEntryRecord(r) {
+    if (!r || typeof r !== 'object') return r;
+    var out = Object.assign({}, r);
+    var type = out.entry_type;
+    var tt = (type === 'countdown' || type === 'elapsed') ? 'point' : (['point', 'range', 'fuzzy'].indexOf(out.time_type) >= 0 ? out.time_type : 'point');
+    var defaults = emptyTimeFields();
+    Object.keys(defaults).forEach(function (k) { if (out[k] === undefined) out[k] = defaults[k]; });
+    out.time_type = tt;
+    var base = type === 'countdown' ? out.target_date : out.occurred_at;
+    var p = parseYMDStrict(base);
+    if (tt === 'point') {
+      var pr = ['year', 'month', 'day'].indexOf(out.time_precision) >= 0 ? out.time_precision : 'day';
+      out.time_precision = pr;
+      if (p) {
+        if (out.time_year === null || out.time_year === undefined) out.time_year = p.y;
+        if (out.time_month === null || out.time_month === undefined) out.time_month = p.m;
+        if (out.time_day === null || out.time_day === undefined) out.time_day = p.d;
+      }
+      // 旧记录一律视为精确到日的时间点
+      if (!out.time_precision && p) out.time_precision = 'day';
+      clearRangeAndFuzzy(out);
+    } else if (tt === 'range') {
+      out.time_precision = null;
+      out.time_year = null; out.time_month = null; out.time_day = null;
+      out.fuzzy_kind = null; out.fuzzy_year = null; out.fuzzy_season = null;
+      out.fuzzy_month = null; out.fuzzy_part = null; out.fuzzy_text = null;
+    } else {
+      out.time_precision = 'fuzzy';
+      out.time_year = null; out.time_month = null; out.time_day = null;
+      clearRangeAndFuzzy(out);
+      out.fuzzy_kind = (['year', 'season', 'month_part', 'approx', 'custom'].indexOf(r.fuzzy_kind) >= 0) ? r.fuzzy_kind : 'custom';
+      out.fuzzy_year = r.fuzzy_year === undefined ? null : r.fuzzy_year;
+      out.fuzzy_season = r.fuzzy_season === undefined ? null : r.fuzzy_season;
+      out.fuzzy_month = r.fuzzy_month === undefined ? null : r.fuzzy_month;
+      out.fuzzy_part = r.fuzzy_part === undefined ? null : r.fuzzy_part;
+      out.fuzzy_text = r.fuzzy_text === undefined ? null : r.fuzzy_text;
+    }
+    if (typeof out.sub_events === 'string') {
+      // 保留原 JSON 字符串
+    } else if (Array.isArray(out.sub_events)) {
+      out.sub_events = JSON.stringify(out.sub_events);
+    } else {
+      out.sub_events = '[]';
+    }
+    return out;
+  }
+
   /* ---------------- 打开/升级数据库 ---------------- */
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -34,7 +240,7 @@
       if (!window.indexedDB) { reject(new Error('当前环境不支持本地数据库 IndexedDB')); return; }
       var req;
       try { req = indexedDB.open(C.DB_NAME, C.DB_VERSION); } catch (e) { reject(e); return; }
-      req.onupgradeneeded = function () {
+      req.onupgradeneeded = function (evUp) {
         var db = req.result;
         function mk(name, keyPath) {
           if (!db.objectStoreNames.contains(name)) return db.createObjectStore(name, { keyPath: keyPath });
@@ -100,6 +306,22 @@
           s.createIndex('deleted_at', 'deleted_at', { unique: false });
           s.createIndex('scope', 'scope', { unique: false });
           s.createIndex('batch_id', 'batch_id', { unique: false });
+        }
+        // v3 → v4：旧时间表记录补齐时间类型字段（不改动原有日期字段，不丢数据）
+        if (evUp.oldVersion > 0 && evUp.oldVersion < 4) {
+          try {
+            var upTx = req.transaction;
+            if (upTx && db.objectStoreNames.contains('life_entry')) {
+              var lifeStore = upTx.objectStore('life_entry');
+              var cursorReq = lifeStore.openCursor();
+              cursorReq.onsuccess = function (ev) {
+                var cursor = ev.target.result;
+                if (!cursor) return;
+                try { cursor.update(migrateLifeEntryRecord(cursor.value)); } catch (err) {}
+                cursor.continue();
+              };
+            }
+          } catch (e) {}
         }
       };
       req.onsuccess = function () { resolve(req.result); };
@@ -204,7 +426,7 @@
       }
       var profile = await tGet(tx, 'persona_profile', existing.id);
       if (!profile) {
-        profile = { persona_id: existing.id, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, updated_at: nowISO() };
+        profile = { persona_id: existing.id, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, life_expectancy: null, updated_at: nowISO() };
         await tPut(tx, 'persona_profile', profile);
       }
       return existing;
@@ -260,7 +482,7 @@
       if (!rec.consent_confirmed) throw new Error('涉及他人信息，必须先勾选授权确认');
       await tPut(tx, 'persona', rec);
       var prof = await tGet(tx, 'persona_profile', rec.id);
-      if (!prof) await tPut(tx, 'persona_profile', { persona_id: rec.id, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, updated_at: now });
+      if (!prof) await tPut(tx, 'persona_profile', { persona_id: rec.id, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, life_expectancy: null, updated_at: now });
       return rec;
     });
   }
@@ -278,20 +500,29 @@
   }
   async function getPersonaProfile(personaId) {
     var p = await withTx(['persona_profile'], 'readonly', function (tx) { return tGet(tx, 'persona_profile', personaId); });
-    return p || { persona_id: personaId, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, updated_at: null };
+    return p || { persona_id: personaId, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, life_expectancy: null, updated_at: null };
   }
   async function savePersonaProfile(personaId, patch) {
     patch = patch || {};
     return withTx(['persona_profile', 'persona'], 'readwrite', async function (tx) {
       var persona = await tGet(tx, 'persona', personaId);
       if (!persona) throw new Error('人物不存在');
-      var cur = await tGet(tx, 'persona_profile', personaId) || { persona_id: personaId, style_notes: '', catchphrases: '', values_notes: '', birth_date: null };
+      var cur = await tGet(tx, 'persona_profile', personaId) || { persona_id: personaId, style_notes: '', catchphrases: '', values_notes: '', birth_date: null, life_expectancy: null };
+      var exp = null;
+      if (patch.life_expectancy !== undefined) {
+        var expNum = parseInt(patch.life_expectancy, 10);
+        exp = (expNum >= 1 && expNum <= 150) ? expNum : null;
+      } else {
+        var curExp = parseInt(cur.life_expectancy, 10);
+        exp = (curExp >= 1 && curExp <= 150) ? curExp : null;
+      }
       var next = {
         persona_id: personaId,
         style_notes: patch.style_notes !== undefined ? String(patch.style_notes || '').slice(0, 500) : String(cur.style_notes || ''),
         catchphrases: patch.catchphrases !== undefined ? String(patch.catchphrases || '').slice(0, 500) : String(cur.catchphrases || ''),
         values_notes: patch.values_notes !== undefined ? String(patch.values_notes || '').slice(0, 500) : String(cur.values_notes || ''),
         birth_date: patch.birth_date !== undefined ? (isYMD(patch.birth_date) ? patch.birth_date : null) : (cur.birth_date || null),
+        life_expectancy: exp,
         updated_at: nowISO()
       };
       await tPut(tx, 'persona_profile', next);
@@ -306,18 +537,45 @@
     if (['countdown', 'elapsed', 'event'].indexOf(type) < 0) throw new Error('记录类型无效');
     var title = String(e.title == null ? '' : e.title).trim().slice(0, 60);
     if (!title) throw new Error('请填写标题');
-    var occurred = type === 'countdown' ? null : (isYMD(e.occurred_at) ? e.occurred_at : null);
-    var target = type === 'countdown' ? (isYMD(e.target_date) ? e.target_date : null) : null;
-    if (type === 'countdown' && !target) throw new Error('请选择有效的目标日期');
-    if (type !== 'countdown' && !occurred) throw new Error(type === 'elapsed' ? '请选择有效的起点日期' : '请选择有效的发生日期');
     if (!e.owner_persona_id) throw new Error('缺少归属人物');
-    var calendarType = (type === 'countdown' && e.calendar_type === 'lunar') ? 'lunar' : 'solar';
+    var occurred = null, target = null;
+    var time = null;
+    var calendarType = 'solar';
     var lunarMonth = null, lunarDay = null, lunarLeap = 0;
-    if (calendarType === 'lunar') {
-      lunarMonth = parseInt(e.lunar_month, 10); lunarDay = parseInt(e.lunar_day, 10);
-      if (!(lunarMonth >= 1 && lunarMonth <= 12)) throw new Error('请选择有效的农历月份');
-      if (!(lunarDay >= 1 && lunarDay <= 30)) throw new Error('请选择有效的农历日期');
-      lunarLeap = e.lunar_is_leap ? 1 : 0;
+    if (type === 'countdown') {
+      calendarType = e.calendar_type === 'lunar' ? 'lunar' : 'solar';
+      var tp = parseYMDStrict(e.target_date);
+      if (!tp) throw new Error('请选择有效的目标日期');
+      target = fmtYMD3(tp.y, tp.m, tp.d);
+      if (calendarType === 'lunar') {
+        lunarMonth = parseInt(e.lunar_month, 10); lunarDay = parseInt(e.lunar_day, 10);
+        if (!(lunarMonth >= 1 && lunarMonth <= 12)) throw new Error('请选择有效的农历月份');
+        if (!(lunarDay >= 1 && lunarDay <= 30)) throw new Error('请选择有效的农历日期');
+        lunarLeap = e.lunar_is_leap ? 1 : 0;
+      }
+      time = emptyTimeFields();
+      time.time_type = 'point'; time.time_precision = 'day';
+      time.time_year = tp.y; time.time_month = tp.m; time.time_day = tp.d;
+      time.occurred_at = null;
+    } else if (type === 'elapsed') {
+      var ep = parseYMDStrict(e.occurred_at);
+      if (!ep) throw new Error('请选择有效的起点日期');
+      occurred = fmtYMD3(ep.y, ep.m, ep.d);
+      time = emptyTimeFields();
+      time.time_type = 'point'; time.time_precision = 'day';
+      time.time_year = ep.y; time.time_month = ep.m; time.time_day = ep.d;
+      time.occurred_at = occurred;
+    } else {
+      time = normalizeEventTime(e);
+      occurred = time.occurred_at || null;
+      target = null;
+    }
+    var repeat = type === 'elapsed' ? 0 : (e.repeat_yearly ? 1 : 0);
+    if (type === 'event' && repeat && !(time.time_type === 'point' && time.time_precision === 'day')) repeat = 0;
+    var subEvents = [];
+    if (type === 'event') {
+      var rawSubs = parseJsonArray(e.sub_events).slice(0, 30);
+      subEvents = rawSubs.map(function (s) { return normalizeSubEvent(s, 0); });
     }
     return {
       id: typeof e.id === 'string' && e.id ? e.id : uid('l_'),
@@ -332,7 +590,7 @@
       lunar_month: lunarMonth,
       lunar_day: lunarDay,
       lunar_is_leap: lunarLeap,
-      repeat_yearly: type === 'elapsed' ? 0 : (e.repeat_yearly ? 1 : 0),
+      repeat_yearly: repeat,
       media_urls: JSON.stringify(cleanMedia(e.media_urls)),
       emotion: String(e.emotion == null ? '' : e.emotion).trim().slice(0, 16),
       tags: JSON.stringify(cleanTags(e.tags)),
@@ -340,6 +598,26 @@
       converted_from: typeof e.converted_from === 'string' && e.converted_from ? e.converted_from : null,
       is_shared: e.is_shared ? 1 : 0,
       detached_note: typeof e.detached_note === 'string' && e.detached_note.trim() ? e.detached_note.trim().slice(0, 200) : null,
+      time_type: time.time_type,
+      time_precision: time.time_precision,
+      time_year: time.time_year,
+      time_month: time.time_month,
+      time_day: time.time_day,
+      start_precision: time.start_precision,
+      start_year: time.start_year,
+      start_month: time.start_month,
+      start_day: time.start_day,
+      end_precision: time.end_precision,
+      end_year: time.end_year,
+      end_month: time.end_month,
+      end_day: time.end_day,
+      fuzzy_kind: time.fuzzy_kind,
+      fuzzy_year: time.fuzzy_year,
+      fuzzy_season: time.fuzzy_season,
+      fuzzy_month: time.fuzzy_month,
+      fuzzy_part: time.fuzzy_part,
+      fuzzy_text: time.fuzzy_text,
+      sub_events: JSON.stringify(subEvents),
       created_at: typeof e.created_at === 'string' && e.created_at ? e.created_at : now,
       updated_at: now
     };
@@ -359,6 +637,10 @@
         e.created_at = prev.created_at || e.created_at;
         if (e.is_shared === undefined) e.is_shared = prev.is_shared;
         if (e.detached_note === undefined) e.detached_note = prev.detached_note;
+        // 老调用方只更新部分字段时，保留原有时间类型信息
+        ['time_type', 'time_precision', 'time_year', 'time_month', 'time_day', 'start_precision', 'start_year', 'start_month', 'start_day', 'end_precision', 'end_year', 'end_month', 'end_day', 'fuzzy_kind', 'fuzzy_year', 'fuzzy_season', 'fuzzy_month', 'fuzzy_part', 'fuzzy_text', 'sub_events'].forEach(function (k) {
+          if (e[k] === undefined && prev[k] !== undefined) e[k] = prev[k];
+        });
       }
       var rec = normalizeLifeEntry(e, userId, now);
       await tPut(tx, 'life_entry', rec);
@@ -825,7 +1107,7 @@
       function putAll(store, arr) { return (async function () { for (var i = 0; i < (arr || []).length; i++) await tPut(tx, store, arr[i]); })(); }
       await putAll('persona', rows.persona);
       await putAll('persona_profile', rows.persona_profile);
-      await putAll('life_entry', rows.life_entry);
+      await putAll('life_entry', (rows.life_entry || []).map(migrateLifeEntryRecord));
       await putAll('memory_item', rows.memory_item);
       await putAll('voice_profile', rows.voice_profile);
       await putAll('entry_persona_link', rows.entry_persona_link);
@@ -1534,6 +1816,7 @@
         for (var j = 0; j < VM_BUSINESS_STORES.length; j++) {
           var st2 = VM_BUSINESS_STORES[j];
           var rows = storesData[st2] || [];
+          if (st2 === 'life_entry') rows = rows.map(migrateLifeEntryRecord);
           for (var r = 0; r < rows.length; r++) await tPut(tx, st2, rows[r]);
         }
         if (data.preferences) await tPut(tx, 'meta', { key: 'preferences', value: data.preferences });
@@ -1541,6 +1824,7 @@
         for (var s = 0; s < VM_BUSINESS_STORES.length; s++) {
           var st3 = VM_BUSINESS_STORES[s];
           var rows2 = storesData[st3] || [];
+          if (st3 === 'life_entry') rows2 = rows2.map(migrateLifeEntryRecord);
           for (var q = 0; q < rows2.length; q++) await tPut(tx, st3, rows2[q]);
         }
         if (scope === 'self_data' || scope === 'other_data') {
@@ -1639,7 +1923,7 @@
       }
     } catch (e) { legacyBase = null; }
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.2.1', exportedAt: now,
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.3.0', exportedAt: now,
       note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
       stores: stores, legacyBase: legacyBase, userId: userId
@@ -1671,6 +1955,7 @@
       for (var s2 = 0; s2 < VM_ALL_STORES.length; s2++) {
         var st = VM_ALL_STORES[s2];
         var rows = Array.isArray(incoming[st]) ? incoming[st] : [];
+        if (st === 'life_entry') rows = rows.map(migrateLifeEntryRecord);
         for (var r = 0; r < rows.length; r++) await tPut(tx, st, rows[r]);
       }
       var prefRec = await tGet(tx, 'meta', 'preferences');

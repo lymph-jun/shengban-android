@@ -80,7 +80,7 @@
   }
 
   function renderVoiceHtml() {
-    return '<div class="mm-note">声音档案支持录制/上传克隆、从已有克隆导入、状态机（克隆中/已就绪/失败）、试听、绑定与删除。克隆失败或未绑定时，对话/通话会自动降级到默认音色或文字，不阻塞主流程。</div><div id="otherVoiceProfiles"></div>';
+    return '<div class="mm-note">只保留「导入已有音色（已有克隆声音）」：从本机已有克隆音色中为 TA 选择并绑定，不需要重新录音或上传；请确认已获该对象声音授权，仅本机私有。没有可用声音时会降级使用默认音色或文字。</div><div id="otherVoiceProfiles"></div>';
   }
 
   function renderProfileHtml() {

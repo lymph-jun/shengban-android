@@ -134,6 +134,34 @@ public class MainActivity extends Activity {
         BackupBridge(Context c) { this.ctx = c; }
 
         @JavascriptInterface
+        public String pinCountdownWidget(String countdownId, String title, String targetDate) {
+            try {
+                return CountdownWidgetProvider.pinFromBridge((Activity) ctx, countdownId, title, targetDate);
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String syncCountdownWidgets(String json) {
+            try {
+                return CountdownWidgetProvider.syncConfigs(ctx, json) ? "OK" : "ERROR:同步失败";
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String removeCountdownWidget(String countdownId) {
+            try {
+                CountdownWidgetProvider.removeCountdown(ctx, countdownId);
+                return "OK";
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
         public String saveBackup(String filename, String content) {
             try {
                 String safe = String.valueOf(filename == null ? "VoiceMate-backup.json" : filename).replaceAll("[^A-Za-z0-9._-]", "_");

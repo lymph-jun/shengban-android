@@ -51,7 +51,7 @@ echo "== aapt2 link =="
 aapt2 link -o build/base.apk -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java gen -A assets --min-sdk-version 26 --target-sdk-version 34 build/res.zip
 
 echo "== javac =="
-javac -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d classes java/com/voicemate/app/MainActivity.java
+javac -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d classes $(find java gen -name '*.java')
 
 echo "== d8 =="
 d8 --lib "$ANDROID_JAR" --min-api 26 --release --output dexout $(find classes -name '*.class')

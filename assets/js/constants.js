@@ -6,7 +6,7 @@
   window.VoiceConst = {
     IS_MOCK: MOCK,
     DB_NAME: MOCK ? 'voicemate_v2_mock' : 'voicemate_v2',
-    DB_VERSION: 3,
+    DB_VERSION: 4,
     CONSENT_TEXT_VER: '2026-12-24-v1',
     SELF_CONSENT_TEXT_VER: 'self-local',
     LEGACY_CONSENT_TEXT_VER: 'legacy-v1.1',

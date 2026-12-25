@@ -206,6 +206,24 @@
     if (!root) return;
     var persona = ui.persona;
     var authed = isAuthed();
+    if (ui.scope !== 'self') {
+      // 别人 → 人物档案 → 声音：只保留「导入已有音色（已有克隆声音）」
+      var unOther = unimportedLegacy();
+      var oh = '<div class="vp-panel vp-other-import">' +
+        '<div class="mm-panel-head"><div><h3>导入已有音色</h3>' +
+        '<p class="mm-hint">从本机已有克隆声音中为「' + esc(persona ? persona.display_name : '该人物') + '」导入并绑定，不需要重新录音/上传；请确认已获该对象声音授权，仅本机私有。</p></div></div>';
+      if (!authed) {
+        oh += '<div class="mm-warn-box">该人物授权已撤销：不能导入或使用声音。</div>';
+      } else if (unOther.length) {
+        oh += '<div class="vp-import"><div class="vp-mini">选择已有克隆音色：</div>' +
+          unOther.map(function (x) { return '<button type="button" class="mm-btn tiny primary" data-vp-action="import-legacy" data-voice-id="' + esc(x.id) + '">导入「' + esc(x.name) + '」</button>'; }).join('') + '</div>';
+      } else {
+        oh += '<div class="mm-empty">暂无可导入的已有克隆音色。请先在「我的 → 声音」中克隆或添加音色，再回来导入。</div>';
+      }
+      oh += '</div>';
+      root.innerHTML = '<div class="mm-module mm-p0 vp-module">' + oh + '</div>';
+      return;
+    }
     var h = '<div class="vp-panel">';
     h += '<div class="mm-panel-head"><div><h3>' + (ui.scope === 'self' ? '我的声音档案' : '「' + esc(persona ? persona.display_name : '该人物') + '」的声音档案') + '</h3>' +
       '<p class="mm-hint">录制/上传克隆或导入已有克隆音色；状态机：克隆中 → 已就绪 / 失败；默认私有，仅本机保存档案，不保存录音。失败不阻塞对话/通话，会降级使用默认音色或文字。</p></div>' +
@@ -394,15 +412,16 @@
       var existing = (ui.profiles || []).filter(function (p) { return p.provider === v.provider && String(p.provider_voice_id || '') === String(v.voice || ''); })[0];
       if (existing) { toast('该音色已在声音档案中'); return; }
       var at = nowISO();
-      await VoiceDB.saveVoiceProfile({
+      var savedNew = await VoiceDB.saveVoiceProfile({
         persona_id: ui.personaId, name: String(v.name || '声音').slice(0, 30), provider: v.provider,
         provider_voice_id: v.voice, model_ref: defaultModel(v.provider), status: 'ready',
         consent_confirmed: 1, consent_at: at,
         consent_text_ver: ui.scope === 'self' ? C.SELF_CONSENT_TEXT_VER : C.CONSENT_TEXT_VER,
         created_at: at, last_error: null
       });
+      if (ui.scope !== 'self' && savedNew && savedNew.id) await setBinding(savedNew.id);
       await refreshList(); render(); notifyChanged();
-      toast('已导入声音档案', 'ok');
+      toast(ui.scope === 'self' ? '已导入声音档案' : '已导入并绑定为 TA 的声音', 'ok');
     } catch (err) { toast('导入失败：' + ((err && err.message) || err), 'error'); }
   }
   async function previewProfile(id) {

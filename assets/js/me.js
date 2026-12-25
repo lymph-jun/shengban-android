@@ -1,4 +1,4 @@
-/* 声伴 VoiceMate · 「我的」页：我的时间表 / 我的声音 / 清空我的数据（记忆板块已移除；共同记录在时间表中） */
+/* 声伴 VoiceMate · 「我的」页：我的时间表 / 我的声音（记忆/声音档案归档已移除；清空数据统一在设置） */
 (function () {
   'use strict';
   if (window.MePage) return;
@@ -35,11 +35,22 @@
       if (current === 'timeline') {
         await LifeModule.mount(document.getElementById('meLifeRoot'), { ownerPersonaId: selfId, scope: 'self', theme: 'scifi' });
       } else if (current === 'voice') {
-        if (window.VoiceProfiles) await VoiceProfiles.mount(document.getElementById('meVoiceProfiles'), { personaId: selfId, scope: 'self' });
+        // 我的声音以页面中的「当前音色 / 我的声音 / 预设音色」为准：
+        // 仅把旧克隆同步到声音档案，供别人导入与声音统计；不再展示「我的声音档案」模块。
+        if (window.VoiceProfiles && typeof VoiceProfiles.syncSelfFromLegacy === 'function') {
+          try { await VoiceProfiles.syncSelfFromLegacy(); } catch (e) {}
+        }
+        try {
+          var prefs = await VoiceDB.getPreferences();
+          var bindings = Object.assign({}, prefs.personaVoiceBindings || {});
+          var needClear = false;
+          if (bindings[selfId]) { delete bindings[selfId]; needClear = true; }
+          if (prefs.selfVoiceProfileId) needClear = true;
+          if (needClear) await VoiceDB.setPreferences({ personaVoiceBindings: bindings, selfVoiceProfileId: null });
+        } catch (e) {}
+        void refreshOverview();
       }
     } catch (err) {
-      var el = document.getElementById(current === 'timeline' ? 'meLifeRoot' : 'meVoiceProfiles');
-      if (el) el.innerHTML = '<div class="mm-empty">加载失败：' + String((err && err.message) || err).replace(/[<>&]/g, '') + '</div>';
       if (window.VoiceUI) VoiceUI.toast('加载失败：' + ((err && err.message) || err), 'error');
     }
   }
@@ -53,7 +64,7 @@
       var sharedCount = (life || []).filter(function (e) { return e.is_shared; }).length;
       var readyVoices = (voices || []).filter(function (v) { return v.status === 'ready'; }).length;
       el.innerHTML = '<span class="me-ov-chip"><b>' + (life || []).length + '</b> 时间表</span>' +
-        '<span class="me-ov-chip"><b>' + readyVoices + '</b> 声音档案</span>' +
+        '<span class="me-ov-chip"><b>' + readyVoices + '</b> 声音</span>' +
         '<span class="me-ov-chip"><b>' + sharedCount + '</b> 共同记录</span>';
     } catch (e) {}
   }
@@ -69,24 +80,6 @@
         if (window.VoiceApp2 && VoiceApp2.go) VoiceApp2.go('#/me/' + tab);
         else show(tab);
         return;
-      }
-      var clearBtn = e.target.closest ? e.target.closest('#meClearBtn') : null;
-      if (clearBtn) {
-        var ok = await VoiceUI.confirm({
-          title: '清空我的数据？',
-          message: '将先自动创建可恢复快照移入回收站，再清空我的时间表、声音档案、人物资料与相关记录，并写入删除审计；设置/API Key/聊天记录与别人数据保留。可在设置→数据与删除→回收站恢复。',
-          okText: '清空我的'
-        });
-        if (!ok) return;
-        try {
-          clearBtn.disabled = true;
-          await VoiceAdmin.clearMy();
-          VoiceUI.toast('已移入回收站，可恢复', 'ok');
-          setTimeout(function () { location.reload(); }, 500);
-        } catch (err) {
-          clearBtn.disabled = false;
-          VoiceUI.toast('清空失败：' + ((err && err.message) || err), 'error');
-        }
       }
     });
   }
