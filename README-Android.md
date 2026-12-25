@@ -99,10 +99,20 @@ Termux 中需要：`openjdk-17 aapt2 d8 apksigner zip unzip`（如 aapt2 报缺�
 电脑上需要：JDK 17、Android SDK Build-Tools（`aapt2`、`d8`、`apksigner`）在 `PATH` 中。
 
 ```bash
+cp .env.example .env                          # 本机模板；.env 已被 .gitignore 忽略
+# 在 .env 中填写 ANDROID_JAR / KEYSTORE_PATH / KEYSTORE_PASS 等（不要提交 .env）
+bash build.sh                                  # 产出 ./VoiceMate.apk
+```
+
+也可以不创建 `.env`，直接在 shell 中 `export` 同名环境变量：
+
+```bash
 export ANDROID_JAR=/path/to/android.jar       # 必需
 export KEYSTORE_PASS='你的签名密码'              # 首次会生成密钥库；密码不要写进任何仓库文件
 bash build.sh                                  # 产出 ./VoiceMate.apk
 ```
+
+> 客户端运行时的语音服务 / 大模型 / 语音识别 API Key 在 App「设置 → API 与模型」中填写并只保存在本机，不编译进 APK，也不应写入 `.env`、源码或仓库；`.env` 只用于本机构建/发布所需的路径、签名密码与临时发布 Token。
 
 `build.sh` 的流程：`aapt2 compile` → `aapt2 link` → `javac` → `d8` → 把 `classes.dex` 加入 APK
 → 生成/使用密钥库 → `apksigner sign`（v2/v3 签名）→ `apksigner verify`。

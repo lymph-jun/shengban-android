@@ -19,6 +19,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# 可选：读取本机 .env（已在 .gitignore 中忽略；模板见 .env.example）
+# 环境变量也可以由 shell 直接 export；.env 仅用于本机开发方便。
+if [ -f .env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+fi
+
 ANDROID_JAR="${ANDROID_JAR:-$PWD/android.jar}"
 if [ ! -f "$ANDROID_JAR" ]; then
   echo "未找到 android.jar：请设置 ANDROID_JAR 环境变量，或把平台库复制到 app/android.jar" >&2

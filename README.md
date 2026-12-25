@@ -68,13 +68,23 @@
 依赖：JDK 17、Android SDK Build-Tools（`aapt2`、`d8`、`apksigner`）、`zip`、`keytool`。
 
 ```bash
+cp .env.example .env                             # 本机模板；.env 已被 .gitignore 忽略
+# 在 .env 中填写 ANDROID_JAR / KEYSTORE_PATH / KEYSTORE_PASS 等（不要提交 .env）
+bash build.sh
+```
+
+也可以不创建 `.env`，直接在 shell 中导出同名环境变量：
+
+```bash
 export ANDROID_JAR=/path/to/android.jar          # 平台库，已加入 .gitignore
 export KEYSTORE_PASS='你的签名密码'                # 仅通过环境变量传入，不写入文件
 export KEYSTORE_PATH="$HOME/.voicemate/voicemate.keystore"   # 仓库外，自行妥善备份
 bash build.sh
 ```
 
-构建产物 `VoiceMate.apk`、密钥库、`android.jar`、录音/音视频、本地数据库、备份与环境变量文件均已在 `.gitignore` 中忽略，**不会进入仓库**。
+> 客户端运行时的语音服务 / 大模型 / 语音识别 API Key 在 App「设置 → API 与模型」中填写并只保存在本机，不编译进 APK，也不需要写入 `.env` 或任何仓库文件；`.env` 仅用于本机构建/发布路径、签名密码与临时发布 Token。
+
+构建产物 `VoiceMate.apk`、密钥库、`android.jar`、录音/音视频、本地数据库、备份、测试与 `.env` 等本地环境变量文件均已在 `.gitignore` 中忽略，**不会进入仓库**。
 
 ## 仓库不包含
 - 任何 API Key / Token / 密码 / 签名 keystore / 签名密码

@@ -35,6 +35,7 @@ keystore.properties
 signing.properties
 .env
 .env.*
+!.env.example
 secrets.*
 *secret*
 *credential*
@@ -83,6 +84,7 @@ IndexedDB/
 *.swp
 *.tmp
 *.log
+logs/
 *.zip
 *.tar
 *.tar.gz
@@ -100,3 +102,12 @@ IndexedDB/
 .DS_Store
 Thumbs.db
 google-services.json
+
+# 本地备份 / 测试 / 导出数据（私人数据，禁止上传）
+VoiceMate-backup-*.json
+VoiceMate-backups/
+backups/
+exports/
+dumps/
+test/
+tests/
