@@ -1812,50 +1812,6 @@
     });
     return out;
   }
-  function formatRangeEndpoint(e, prefix, fallbackYmd) {
-    var pr = e[prefix + '_precision'] || 'day';
-    var y = parseInt(e[prefix + '_year'], 10), m = parseInt(e[prefix + '_month'], 10), d = parseInt(e[prefix + '_day'], 10);
-    if (prefix === 'end' && (e.time_type === 'ongoing')) return '至今';
-    if (validYear(y)) {
-      if (pr === 'year') return y + '年';
-      if (pr === 'month' && validMonth(m)) return y + '年' + m + '月';
-      if (pr === 'day' && validMonth(m) && validDay(y, m, d)) return fmtCN3(y, m, d);
-    }
-    return fmtCN(fallbackYmd) || fallbackYmd || '时间未知';
-  }
-  // 当前生日年与事件时间区间的交集展示：卡片内明确“全程”或“交集”，避免只显示与当前年份错位的完整时间段
-  function entryYearOverlapInfo(e, range) {
-    if (!e || !range || !window.LifeCal) return null;
-    var span = LifeCal.entrySpan(e);
-    if (!span || !LifeCal.overlaps(span, range)) return null;
-    var fullLabel = entryTimeLabel(e);
-    if (e.time_type === 'point') {
-      return { primary: fullLabel, secondary: '', full: true };
-    }
-    if (e.time_type === 'fuzzy') {
-      var fullFuzzy = span.start >= range.start && span.end <= range.end;
-      return { primary: fullLabel, secondary: fullFuzzy ? '' : '模糊时间 · 按时间区间与本年有交集', full: fullFuzzy };
-    }
-    var ys = range.start, ye = range.end;
-    var s = span.start > ys ? span.start : ys;
-    var en = span.end < ye ? span.end : ye;
-    var full = (s === span.start && en === span.end);
-    if (full) {
-      return { primary: '全程：' + fullLabel, secondary: '', full: true };
-    }
-    var today = todayStr();
-    var startLabel = (s === span.start) ? formatRangeEndpoint(e, 'start', s) : fmtCN(s);
-    var endLabel;
-    if (e.time_type === 'ongoing') {
-      if (en === span.end && span.end >= today) endLabel = '至今';
-      else if (s === span.start && en >= today) endLabel = '至今';
-      else endLabel = fmtCN(en);
-    } else {
-      endLabel = (en === span.end) ? formatRangeEndpoint(e, 'end', en) : fmtCN(en);
-    }
-    var secondary = '全程：' + fullLabel + (e.time_type === 'ongoing' ? ' · 进行中' : '');
-    return { primary: '交集：' + startLabel + ' — ' + endLabel, secondary: secondary, full: false };
-  }
   function renderLifeCalendarView() {
     if (ui.scope !== 'self') return '';
     if (!state.birthDate || !parseStrictYMD(state.birthDate)) {
@@ -1928,10 +1884,8 @@
       } else {
         h += '<div class="lm-life-entry-list">';
         selectedEntries.forEach(function (e) {
-          var info = entryYearOverlapInfo(e, selectedRange) || { primary: entryTimeLabel(e), secondary: '', full: true };
           h += '<button type="button" class="lm-life-entry" data-action="open-entry" data-id="' + esc(e.id) + '">' +
-            '<div class="lm-life-entry-main"><b>' + esc(e.title) + '</b><span>' + esc(info.primary) + '</span>' +
-            (info.secondary ? '<span class="lm-life-entry-sub">' + esc(info.secondary) + '</span>' : '') + '</div>' +
+            '<div class="lm-life-entry-main"><b>' + esc(e.title) + '</b><span>' + esc(entryTimeLabel(e)) + '</span></div>' +
             '<span class="lm-badge">' + esc(e.entry_type === 'event' ? (TIME_TYPE_LABELS[e.time_type] || '事件') : TYPES[e.entry_type].label) + '</span></button>';
         });
         h += '</div>';

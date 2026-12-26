@@ -1,6 +1,6 @@
 # 声伴 VoiceMate · Android 工程说明
 
-本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.0 / versionCode 15）的完整源码。
+本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.1 / versionCode 16）的完整源码。
 它是一个**内嵌 WebView 的 Android 应用**：界面与逻辑在 `assets/` 中（`index.html`、`css/`、`js/`），
 安装后从桌面图标独立运行，无需浏览器（只有调用语音/大模型 API 时才联网）。
 
@@ -297,7 +297,19 @@ bash build.sh                                  # 产出 ./VoiceMate.apk
   - 新增 `assets/js/lifeexcel.js`、`java/com/voicemate/app/SpreadsheetParser.java`；`db.js` 新增 `clearLifeEventsForPersona`（仅清空人生事件、保留倒计时/正计时，写入回收站快照）。
 - **正计时桌面小部件**：
   - 新增 `ElapsedWidgetProvider.java`、`res/layout/widget_elapsed.xml`、`res/xml/elapsed_widget_info.xml`、`widget_desc_elapsed`；`MainActivity` 提供 `pinElapsedWidget` / `syncElapsedWidgets` / `removeElapsedWidget` 桥。
-  - 使用 Chronometer 每秒实时刷新，显示标题、已进行时间与起点日期；支持创建、删除/转事件时标记已删除、App 打开/刷新时同步起点；点击小部件通过 `vm_open_entry` 打开「我的 → 时间表 → 对应正计时详情」。
+  - 显示标题、起点日期与正向累计时间；支持创建、删除/转事件时标记已删除、App 打开/刷新时同步起点；点击小部件通过 `vm_open_entry` 打开「我的 → 时间表 → 对应正计时详情」。（v2.4.1 修正显示为「已过X年X月X天 / 已过X月X天」，详见 v2.4.1 说明）
   - 正计时详情页新增「添加到桌面」；倒计时详情原有入口保留。
 - **测试**：新增 `test/v7-tests.html` 45/45 通过（独立 Tab 返回栈、跨年事件交集、Excel 智能解析/导出可再导入、覆盖导入仅清事件、正计时小部件同步与添加桥）；v2 64/64、v3 68/68、v4 92/92、v5 71/71、v6 42/42、voice-ui 17/17、API 19/19 通过。
 - **文件变更**：新增 `assets/js/lifeexcel.js`、`java/com/voicemate/app/SpreadsheetParser.java`、`java/com/voicemate/app/ElapsedWidgetProvider.java`、`res/layout/widget_elapsed.xml`、`res/xml/elapsed_widget_info.xml`；修改 `assets/js/router.js`、`assets/js/app.js`（底部 Tab 使用 openTab）、`assets/js/life.js`（年历交集/正计时小部件/返回钩子/详情打开）、`assets/js/me.js`、`assets/js/others.js`、`assets/js/settings-v2.js`（Excel 导入预览/回调/设置文件夹返回）、`assets/js/db.js`、`assets/js/lifecal.js`、`assets/js/voiceprofiles.js`、`assets/css/modules.css`、`index.html`、`java/com/voicemate/app/MainActivity.java`、`AndroidManifest.xml`（2.4.0 / 15）、`res/values/strings.xml`、`README-Android.md`。
+
+## v2.4.1（年历移除交集文案 / 正计时桌面累计时间修复，2026-12-26）
+
+- **年历移除交集显示**：
+  - 年份记忆卡片不再显示「交集：…」「全程：…」及模糊交集提示等附加文案，只显示事件自身的时间（时间点/时间段/开始至今/模糊时间原文），避免与年份范围叠加造成观感混乱。
+  - 生日年网格与事件归属仍按时间区间交集匹配，跨年事件仍会出现在覆盖的每个生日年并全部列出；仅移除卡片上的交集文案。
+- **桌面正计时修复负数并改为年/月/天累计**：
+  - 原因：原 Chronometer 使用系统开机相对时钟，但 base 传入了公历时间戳，导致显示负数。
+  - 现移除 Chronometer，改为按起点日期与当天日期计算正向累计：有年显示「已过X年X月X天」，无年显示「已过X月X天」，同月内显示「已过X天」；尚未开始显示「尚未开始」，无效显示「点击查看」，已删除显示「已删除」。
+  - 保留起点日期与标题；App 刷新/添加桌面时同步起点，并安排每日零点刷新 + AppWidget 30 分钟更新周期；点击小部件仍进入对应正计时详情。
+- **测试**：v7 45/45、v6 42/42、v5 71/71、v4 92/92、v3 68/68、v2 64/64、voice-ui 17/17、API 19/19 通过（年历断言更新为无交集文案；正计时小部件原生编译通过）。
+- **文件变更**：修改 `assets/js/life.js`（移除交集/全程卡片文案）、`java/com/voicemate/app/ElapsedWidgetProvider.java`（修复负值、已过年月天、零点刷新）、`res/layout/widget_elapsed.xml`（文本累计值）、`AndroidManifest.xml`（2.4.1 / 16 / 刷新 action）、`assets/js/db.js`（备份 appVersion 2.4.1）、`README-Android.md`。

@@ -1,6 +1,7 @@
 package com.voicemate.app;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -9,23 +10,24 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
-import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.Period;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 桌面正计时小部件：Chronometer 每秒自动刷新；点击进入对应正计时详情。 */
+/** 桌面正计时小部件：显示“已过 X年X月X天 / X月X天”，点击进入对应正计时详情。 */
 public class ElapsedWidgetProvider extends AppWidgetProvider {
     static final String PREFS = "voicemate_elapsed_widgets";
     static final String KEY_PENDING = "elapsed_pending_widgets";
     static final String KEY_WIDGET_PREFIX = "elapsed_widget_";
     static final int PENDING_REQUEST_BASE = 1000000;
+    static final String ACTION_REFRESH = "com.voicemate.app.ELAPSED_WIDGET_REFRESH";
 
     static SharedPreferences prefs(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -114,43 +116,82 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    static long startMillis(String startDate) {
+    static LocalDate parseStartDate(String startDate) {
         try {
-            if (startDate == null || startDate.length() < 10) return Long.MIN_VALUE;
-            LocalDate d = LocalDate.parse(startDate.substring(0, 10));
-            return d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        } catch (Exception e) { return Long.MIN_VALUE; }
+            if (startDate == null || startDate.length() < 10) return null;
+            return LocalDate.parse(startDate.substring(0, 10));
+        } catch (Exception e) { return null; }
+    }
+
+    /** 桌面显示正向累计时间：已过 X年X月X天 / 无年时 已过X月X天 */
+    static String elapsedPeriodText(String startDate) {
+        LocalDate start = parseStartDate(startDate);
+        if (start == null) return "点击查看";
+        LocalDate today = LocalDate.now();
+        if (start.isAfter(today)) return "尚未开始";
+        Period p = Period.between(start, today);
+        int y = p.getYears(), m = p.getMonths(), d = p.getDays();
+        if (y > 0) return "已过" + y + "年" + m + "月" + d + "天";
+        if (m > 0) return "已过" + m + "月" + d + "天";
+        return "已过" + d + "天";
+    }
+
+    static void scheduleMidnightRefresh(Context context) {
+        try {
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent intent = new Intent(context, ElapsedWidgetProvider.class);
+            intent.setAction(ACTION_REFRESH);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(context, PENDING_REQUEST_BASE + 99999, intent, flags);
+            Calendar cal = Calendar.getInstance();
+            cal.set(Calendar.HOUR_OF_DAY, 0);
+            cal.set(Calendar.MINUTE, 0);
+            cal.set(Calendar.SECOND, 5);
+            cal.set(Calendar.MILLISECOND, 0);
+            cal.add(Calendar.DAY_OF_MONTH, 1);
+            am.set(AlarmManager.RTC, cal.getTimeInMillis(), pi);
+        } catch (Exception e) {}
+    }
+
+    static void refreshAll(Context context) {
+        try {
+            SharedPreferences sp = prefs(context);
+            AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+            Map<String, ?> all = sp.getAll();
+            for (Map.Entry<String, ?> en : all.entrySet()) {
+                String key = en.getKey();
+                if (!key.startsWith(KEY_WIDGET_PREFIX)) continue;
+                int id;
+                try { id = Integer.parseInt(key.substring(KEY_WIDGET_PREFIX.length())); }
+                catch (Exception e) { continue; }
+                JSONObject cfg = readConfig(sp, id);
+                if (cfg == null) continue;
+                updateWidget(context, mgr, id, cfg);
+            }
+        } catch (Exception e) {}
     }
 
     static void updateWidget(Context context, AppWidgetManager mgr, int id, JSONObject cfg) {
         try {
             String title = cfg.optString("title", "正计时");
             String startDate = cfg.optString("startDate", "");
-            long base = startMillis(startDate);
-            String dateText = startDate.length() >= 10 ? ("起点 " + startDate.substring(0, 10).replace("-", ".")) : "";
+            LocalDate start = parseStartDate(startDate);
+            String dateText = start != null ? ("起点 " + start.toString().replace("-", ".")) : "";
+            String value;
+            if (title.equals("正计时已删除")) {
+                value = "已删除";
+                dateText = "";
+            } else if (start == null) {
+                value = "点击查看";
+            } else {
+                value = elapsedPeriodText(startDate);
+            }
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_elapsed);
             views.setTextViewText(R.id.widget_elapsed_title, title);
+            views.setTextViewText(R.id.widget_elapsed_value, value);
             views.setTextViewText(R.id.widget_elapsed_date, dateText);
-            long now = System.currentTimeMillis();
-            if (title.equals("正计时已删除")) {
-                views.setViewVisibility(R.id.widget_elapsed_chrono, View.GONE);
-                views.setViewVisibility(R.id.widget_elapsed_state, View.VISIBLE);
-                views.setTextViewText(R.id.widget_elapsed_state, "已删除");
-                views.setTextViewText(R.id.widget_elapsed_date, "");
-            } else if (base == Long.MIN_VALUE) {
-                views.setViewVisibility(R.id.widget_elapsed_chrono, View.GONE);
-                views.setViewVisibility(R.id.widget_elapsed_state, View.VISIBLE);
-                views.setTextViewText(R.id.widget_elapsed_state, "点击查看");
-            } else if (base > now) {
-                views.setViewVisibility(R.id.widget_elapsed_chrono, View.GONE);
-                views.setViewVisibility(R.id.widget_elapsed_state, View.VISIBLE);
-                views.setTextViewText(R.id.widget_elapsed_state, "尚未开始");
-            } else {
-                views.setViewVisibility(R.id.widget_elapsed_chrono, View.VISIBLE);
-                views.setViewVisibility(R.id.widget_elapsed_state, View.GONE);
-                // Chronometer 每秒自动刷新，无需频繁唤醒 AppWidget 更新
-                views.setChronometer(R.id.widget_elapsed_chrono, base, null, true);
-            }
             Intent launch = new Intent(context, MainActivity.class);
             launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             String eid = cfg.optString("elapsedId", "");
@@ -161,7 +202,17 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
             PendingIntent pi = PendingIntent.getActivity(context, PENDING_REQUEST_BASE + id, launch, flags);
             views.setOnClickPendingIntent(R.id.widget_elapsed_root, pi);
             mgr.updateAppWidget(id, views);
+            scheduleMidnightRefresh(context);
         } catch (Exception e) {}
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent != null && ACTION_REFRESH.equals(intent.getAction())) {
+            refreshAll(context);
+            return;
+        }
+        super.onReceive(context, intent);
     }
 
     @Override

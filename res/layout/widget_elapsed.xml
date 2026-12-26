@@ -16,26 +16,16 @@
         android:textSize="12sp"
         android:textColor="#BFE9FF"
         android:text="正计时" />
-    <Chronometer
-        android:id="@+id/widget_elapsed_chrono"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:maxLines="1"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:textColor="#FFFFFF" />
     <TextView
-        android:id="@+id/widget_elapsed_state"
+        android:id="@+id/widget_elapsed_value"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="3dp"
         android:maxLines="1"
-        android:textSize="20sp"
+        android:textSize="18sp"
         android:textStyle="bold"
         android:textColor="#FFFFFF"
-        android:text="点击查看"
-        android:visibility="gone" />
+        android:text="已过0天" />
     <TextView
         android:id="@+id/widget_elapsed_date"
         android:layout_width="match_parent"
