@@ -15,8 +15,7 @@
     if (!personaId) return null;
     if (!selfId) { var sp = await VoiceDB.getSelfPersona(); selfId = sp ? sp.id : null; }
     if (personaId === selfId) {
-      var sVoice = (window.VoiceProfiles && VoiceProfiles.resolveForPersona) ? await VoiceProfiles.resolveForPersona(selfId) : null;
-      return { id: selfId, kind: 'self', isSelf: true, displayName: null, desc: null, relation: '', voice: sVoice };
+      return { id: selfId, kind: 'self', isSelf: true, displayName: null, desc: null, relation: '', voice: null };  // voice 为 null：跟随声音列表「使用中」
     }
     var p = await VoiceDB.getPersona(personaId);
     if (!p || p.kind === 'self') return null;

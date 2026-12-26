@@ -42,7 +42,10 @@
               <span class="chat-caret" aria-hidden="true">▾</span>
               <select id="chatTargetSelect" aria-label="切换对话对象"></select>
             </div>
-            <button type="button" class="chat-voice" id="chatVoiceHint" title="更换音色">未选择音色</button>
+            <div class="chat-subline">
+              <span class="chat-selfsub" id="chatSelfSub" hidden>克隆体 · 智能助手</span>
+              <button type="button" class="chat-voice" id="chatVoiceHint" title="更换音色">未选择音色</button>
+            </div>
           </div>
         </div>
         <div class="chat-actions">
@@ -93,8 +96,7 @@
         </div>
         <div id="me-voice-pane" class="me-pane" hidden>
           <div id="me-voice">
-      <div id="currentVoiceWrap"></div>
-
+      
       <section class="card" id="cloneCard">
         <div class="card-head">
           <div>

@@ -81,3 +81,9 @@ button.av-edit { border: 0; padding: 0; cursor: pointer; color: #fff; position: 
 
 /* 文案精简后收起空节点 */
 .hint:empty, .sub:empty { display: none; }
+
+/* 我的分身 */
+.vm-robot { width: 68%; height: 68%; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.chat-subline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-selfsub { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.chat-selfsub[hidden] { display: none; }

@@ -953,11 +953,15 @@
   function getCurrentVoice() {
     return state.voices.find(function (v) { return v.id === state.currentVoiceId; }) || null;
   }
+  function isSelfTarget() { return !activeTarget || !!activeTarget.isSelf; }
+  var ROBOT_SVG = '<svg class="vm-robot" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7V4"/><circle cx="12" cy="3" r="1.2"/><rect x="4" y="7" width="16" height="13" rx="4"/><circle cx="9" cy="12.5" r="1.3"/><circle cx="15" cy="12.5" r="1.3"/><path d="M9 16.5h6M2 12v3M22 12v3"/></svg>';
   function displayPersonaName() {
+    if (isSelfTarget()) return '我的分身';
     if (activeTarget && activeTarget.displayName) return activeTarget.displayName;
     return String(state.settings.personaName || '').trim() || '小伴';
   }
   function fillPersonaAvatar(el) {
+    if (isSelfTarget()) { if (el) el.innerHTML = ROBOT_SVG; return; }
     var url = (activeTarget && !activeTarget.isSelf && activeTarget.avatar) || '';
     if (window.VoiceAvatar) VoiceAvatar.fill(el, url, initialOf(displayPersonaName()));
     else if (el) el.textContent = initialOf(displayPersonaName());
@@ -1407,7 +1411,8 @@
     var nm = $('#chatPersonaName'); if (nm) nm.textContent = name;
     var vh = $('#chatVoiceHint');
     if (vh) {
-      vh.textContent = v ? '音色 · ' + v.name : '未选择音色 · 点击选择';
+      vh.textContent = isSelfTarget() ? '音色 ›' : (v ? '音色 · ' + v.name : '未选择音色 · 点击选择');
+      var selfSub = $('#chatSelfSub'); if (selfSub) selfSub.hidden = !isSelfTarget();
       vh.title = v ? '当前音色：' + v.name + '（点击更换）' : '点击去选择音色';
     }
     if (!state.messages.length) renderMessages();
