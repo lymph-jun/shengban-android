@@ -47,14 +47,15 @@
     try {
       var text = await file.text();
       var obj = JSON.parse(text);
-      if (!obj || obj.app !== 'VoiceMate' || obj.backupVersion !== 1 || !obj.stores || !Array.isArray(obj.stores.persona)) {
-        throw new Error('备份文件格式无效或版本不受支持');
-      }
+      var check = VoiceDB.inspectBackup(obj);
+      if (check.errors.length) throw new Error(check.errors.join('；'));
       var st = obj.stores || {};
       var counts = [];
       var labels = { persona: '人物', life_entry: '时间表', memory_item: '记忆', voice_profile: '声音档案', chat_message: '聊天记录', recycle_snapshot: '回收站快照', deletion_log: '审计记录' };
       Object.keys(labels).forEach(function (k) { if (Array.isArray(st[k]) && st[k].length) counts.push(labels[k] + ' ' + st[k].length); });
       var msg = '备份导出时间：' + fmtTime(obj.exportedAt) + '\n内容：' + (counts.length ? counts.join(' · ') : '空备份') + '\n\n导入后会替换当前本机的全部数据；导入前会自动为当前数据创建一份可恢复快照（在回收站可恢复）。备份不包含 API Key/Token，本机当前已填写的 Key 会保留。';
+      msg += '\n\n备份不含录音音频；克隆音色需填写原服务商账号的 Key 才能使用。';
+      if (check.warnings.length) msg += '\n\n注意：' + check.warnings.join('；');
       var ok = await VoiceUI.confirm({ title: '导入完整备份并恢复？', message: msg, okText: '导入并恢复' });
       if (!ok) return { ok: false, cancelled: true };
       var res = await VoiceDB.importBackup(obj);

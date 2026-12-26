@@ -555,6 +555,9 @@
         life_expectancy: exp,
         updated_at: nowISO()
       };
+      // 独立人设：undefined 表示尚未用新编辑器保存过（沿用旧字段），'' 表示用户留空
+      if (patch.persona_text !== undefined) next.persona_text = String(patch.persona_text || '').slice(0, 4000);
+      else if (cur.persona_text !== undefined) next.persona_text = cur.persona_text;
       await tPut(tx, 'persona_profile', next);
       return next;
     });
@@ -1021,7 +1024,7 @@
       await tDelByIndex(tx, 'extraction_pending', 'owner_persona_id', self.id);
       var prof = await tGet(tx, 'persona_profile', self.id);
       if (prof) {
-        prof.style_notes = ''; prof.catchphrases = ''; prof.values_notes = ''; prof.birth_date = null; prof.updated_at = now;
+        prof.style_notes = ''; prof.catchphrases = ''; prof.values_notes = ''; prof.persona_text = ''; prof.birth_date = null; prof.updated_at = now;
         await tPut(tx, 'persona_profile', prof);
       }
       // 保留 self persona 本身、未归属池（属于别人）、别人的独立数据、设置/API Key/聊天记录
@@ -1723,7 +1726,7 @@
       for (var q = 0; q < pending.length; q++) await tDel(tx, 'extraction_pending', pending[q].id);
       for (var n = 0; n < inj.length; n++) await tDel(tx, 'injection_log', inj[n].id);
       if (prof) {
-        prof.style_notes = ''; prof.catchphrases = ''; prof.values_notes = ''; prof.birth_date = null; prof.updated_at = now;
+        prof.style_notes = ''; prof.catchphrases = ''; prof.values_notes = ''; prof.persona_text = ''; prof.birth_date = null; prof.updated_at = now;
         await tPut(tx, 'persona_profile', prof);
       }
       var snap = vmMakeSnapshot('self_data', self.id, storesData, prefs, localMap, { label: '清空我的数据' }, now, userId);
@@ -1976,18 +1979,55 @@
         }
       }
     } catch (e) { legacyBase = null; }
+    var uiPrefs = { theme: vmReadLS('vm_theme') || 'dark' };
+    var counts = {};
+    VM_ALL_STORES.forEach(function (s) { counts[s] = (stores[s] || []).length; });
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.4.3', exportedAt: now,
-      note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.6.0', formatRevision: 2, exportedAt: now,
+      uiPrefs: uiPrefs, counts: counts, checksum: vmChecksum(stores, legacyBase),
+      note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；应用不保存录音原始音频，故备份中没有音频文件；克隆音色保存在服务商账号中，恢复后需填写同一账号的 Key 才能使用。请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
       stores: stores, legacyBase: legacyBase, userId: userId
     };
+  }
+  /* 完整性校验值（FNV-1a），用于发现文件被截断或改动 */
+  function vmChecksum(stores, legacyBase) {
+    var s = JSON.stringify([stores, legacyBase || null]), h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16) + ':' + s.length;
+  }
+  var VM_KEY_PATHS = { persona_profile: 'persona_id', meta: 'key' };
+  /* 导入前检查：errors 非空则拒绝导入，warnings 需向用户提示 */
+  function inspectBackupV2(backup) {
+    var errors = [], warnings = [];
+    if (!backup || backup.app !== 'VoiceMate' || backup.backupVersion !== 1 || !backup.stores || typeof backup.stores !== 'object') {
+      return { errors: ['不是有效的声伴备份文件'], warnings: warnings };
+    }
+    var st = backup.stores;
+    VM_ALL_STORES.forEach(function (name) {
+      var rows = st[name], kp = VM_KEY_PATHS[name] || 'id';
+      if (rows === undefined) { warnings.push('缺少数据表 ' + name); return; }
+      if (!Array.isArray(rows)) { errors.push('数据表 ' + name + ' 格式错误'); return; }
+      if (rows.some(function (r) { return !r || typeof r !== 'object' || r[kp] === undefined || r[kp] === null || r[kp] === ''; })) errors.push('数据表 ' + name + ' 有损坏的记录');
+      if (backup.counts && backup.counts[name] !== undefined && backup.counts[name] !== rows.length) errors.push('数据表 ' + name + ' 条数与导出时不符');
+    });
+    if (!Array.isArray(st.persona) || !st.persona.some(function (p) { return p && p.kind === 'self'; })) errors.push('缺少身份资料');
+    if (backup.formatRevision >= 2 && backup.checksum !== vmChecksum(st, backup.legacyBase)) errors.push('校验值不符，文件可能已损坏或被修改');
+    if (!errors.length) {
+      var ids = {}; st.persona.forEach(function (p) { ids[p.id] = true; });
+      var lost = (st.chat_message || []).filter(function (m) { return m.persona_id && !ids[m.persona_id]; }).length;
+      if (lost) warnings.push(lost + ' 条聊天记录找不到对应身份');
+      var voiceLost = (st.voice_profile || []).filter(function (v) { return v.persona_id && !ids[v.persona_id]; }).length;
+      if (voiceLost) warnings.push(voiceLost + ' 个声音档案找不到对应身份');
+    }
+    return { errors: errors, warnings: warnings };
   }
   async function importBackupV2(backup) {
     if (!backup || typeof backup !== 'object' || backup.app !== 'VoiceMate' || backup.backupVersion !== 1 || !backup.stores || typeof backup.stores !== 'object') {
       throw new Error('备份文件无效或版本不受支持（需要 VoiceMate backupVersion 1）');
     }
-    if (!Array.isArray(backup.stores.persona)) throw new Error('备份文件缺少人物数据，无法导入');
+    var check = inspectBackupV2(backup);
+    if (check.errors.length) throw new Error(check.errors.join('；'));
     var userId = await getUserId();
     var now = nowISO();
     var currentBase = null;
@@ -2041,6 +2081,7 @@
         if (raw) { var b = JSON.parse(raw); b.messages = []; vmWriteLS(C.BASE_KEY, JSON.stringify(b)); }
       } catch (e) {}
     }
+    if (backup.uiPrefs && backup.uiPrefs.theme) vmWriteLS('vm_theme', backup.uiPrefs.theme);
     vmWriteLS(C.LEGACY_LIFE_KEY, null);
     vmWriteLS(C.LEGACY_MEMORY_KEY, null);
     return result;
@@ -2067,7 +2108,7 @@
     logDeletion: logDeletionV2, listDeletionLogs: listDeletionLogs, logInjection: logInjection, listInjectionLogs: listInjectionLogs,
     listRecycleSnapshots: listRecycleSnapshots, restoreRecycleSnapshot: restoreRecycleSnapshotV2,
     permanentlyDeleteSnapshot: permanentlyDeleteSnapshotV2, setRecycleLimit: setRecycleLimitV2,
-    exportBackup: exportBackupV2, importBackup: importBackupV2,
+    exportBackup: exportBackupV2, importBackup: importBackupV2, inspectBackup: inspectBackupV2,
     listChatMessages: listChatMessages, replaceChatMessages: replaceChatMessages,
     listExtractionPending: listExtractionPending, getExtractionPending: getExtractionPending, addExtractionPending: addExtractionPending,
     deleteExtractionPending: deleteExtractionPendingV2, confirmExtractionPending: confirmExtractionPending,

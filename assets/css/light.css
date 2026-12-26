@@ -449,6 +449,10 @@ html[data-theme="light"], :root[data-theme="light"] body { background: var(--bg)
 :root[data-theme="light"] .theme-options button { border: 1px solid var(--line-strong); background: var(--input); color: var(--text); }
 :root[data-theme="light"] .theme-options button.active { border-color: #7c5cff; box-shadow: inset 0 0 0 1px #7c5cff; }
 :root[data-theme="light"] .theme-options button.active::after { color: rgba(53, 24, 170, 1); }
+:root[data-theme="light"] .vm-robot { fill: none; stroke: rgba(31, 31, 31, 1); }
+:root[data-theme="light"] .chat-selfsub { color: var(--muted); }
+:root[data-theme="light"] .pe-ai small { color: var(--muted); }
+:root[data-theme="light"] .pe-item { border: 1px solid var(--line-strong); background: var(--input); color: var(--text); }
 
 /* 手工修正 */
 :root[data-theme="light"] { color-scheme: light; --bg: #f4f5f9; --bg-soft: #ffffff; --card: #ffffff; --input: #f0f1f6; --text: #1b1e29; --muted: #5b6074; --muted-2: #7a7f92; }

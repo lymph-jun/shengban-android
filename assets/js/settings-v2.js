@@ -246,28 +246,28 @@
 
     dataRoot.innerHTML =
       '<section class="card v2-card">' +
-        '<div class="card-head"><div><h2>数据与删除</h2></div></div>' +
-        '<p class="hint">「清空我的」「清空别人」「清空全部」以及删除人物/时间表/记忆/声音档案/抽取候选时，会先自动创建本地快照移入回收站（记录批次、时间、范围与摘要），并写入删除审计。只有点击「彻底删除」并二次确认后才会物理抹除快照；默认保留最近 10 批，可配置 1–100 批。清空「我的」仍保留聊天记录与设置/API Key；清空「别人」会删除别人的聊天记录；清空「全部」会删除全部业务数据与设置/API Key/聊天记录，但保留回收站快照与审计。</p>' +
-        '<div class="row gap wrap v2-data-btns">' +
-          '<button type="button" class="btn ghost small" data-v2-action="clear-my">清空我的数据</button>' +
-          '<button type="button" class="btn ghost small" data-v2-action="clear-others">清空别人数据</button>' +
-          '<button type="button" class="btn danger small" data-v2-action="clear-all">清空全部数据</button>' +
-        '</div>' + warnHtml +
-        '<div class="v2-recycle">' +
-          '<div class="v2-recycle-head"><h3>回收站 / 可恢复快照 <span class="v2-count">' + snapshots.length + '</span></h3>' +
-          '<label class="v2-limit">保留批次 <input id="v2RecycleLimit" class="v2-number" type="number" min="1" max="100" value="' + limit + '"> 批</label></div>' +
-          '<p class="hint">快照仅保存在本机</p>' +
-          '<div class="v2-snap-list">' + recycleHtml + '</div>' +
-        '</div>' +
         '<div class="v2-backup">' +
-          '<h3>完整备份 / 导入恢复</h3>' +
-          '<p class="hint">导出会把完整备份（人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好）保存到本机文件（下载/VoiceMate-backups 或浏览器下载）。<b>备份不包含 API Key/Token</b>，也不含原始录音/音频；仅本机生成，不上传网络。导入会用备份替换当前本机数据，并在导入前自动为当前数据创建快照；本机当前已填写的 API Key 会保留。</p>' +
+          '<h2>完整备份与恢复</h2>' +
+          '<p class="hint">含所有身份的资料、人设、时间线、记忆、聊天记录、声音配置与设置。<b>不含 API Key/Token</b>。录音音频本机不保存，无法备份；克隆音色需原服务商账号的 Key。导入会替换当前数据，导入前自动创建快照。</p>' +
           '<div class="row gap wrap v2-data-btns">' +
             '<button type="button" class="btn ghost small" data-v2-action="export-backup">导出完整备份</button>' +
             '<button type="button" class="btn ghost small" data-v2-action="import-backup">导入备份恢复</button>' +
             '<input type="file" id="v2ImportFile" accept=".json,application/json" hidden>' +
           '</div>' +
         '</div>' +
+        '<div class="v2-recycle">' +
+          '<div class="v2-recycle-head"><h3>回收站 / 可恢复快照 <span class="v2-count">' + snapshots.length + '</span></h3>' +
+          '<label class="v2-limit">保留批次 <input id="v2RecycleLimit" class="v2-number" type="number" min="1" max="100" value="' + limit + '"> 批</label></div>' +
+          '<p class="hint">快照仅保存在本机</p>' +
+          '<div class="v2-snap-list">' + recycleHtml + '</div>' +
+        '</div>' +
+        '<div class="card-head"><div><h3>数据与删除</h3></div></div>' +
+        '<p class="hint">「清空我的」「清空别人」「清空全部」以及删除人物/时间表/记忆/声音档案/抽取候选时，会先自动创建本地快照移入回收站（记录批次、时间、范围与摘要），并写入删除审计。只有点击「彻底删除」并二次确认后才会物理抹除快照；默认保留最近 10 批，可配置 1–100 批。清空「我的」仍保留聊天记录与设置/API Key；清空「别人」会删除别人的聊天记录；清空「全部」会删除全部业务数据与设置/API Key/聊天记录，但保留回收站快照与审计。</p>' +
+        '<div class="row gap wrap v2-data-btns">' +
+          '<button type="button" class="btn ghost small" data-v2-action="clear-my">清空我的数据</button>' +
+          '<button type="button" class="btn ghost small" data-v2-action="clear-others">清空别人数据</button>' +
+          '<button type="button" class="btn danger small" data-v2-action="clear-all">清空全部数据</button>' +
+        '</div>' + warnHtml +
         '<div class="v2-audit"><h3>删除审计</h3>' + auditListHtml(deletionLogs, '暂无删除记录。', 'deletion') + '</div>' +
         '<div class="v2-audit"><h3>恢复审计</h3>' + auditListHtml(restoreLogs, '暂无恢复记录。', 'restore') + '</div>' +
         '<div class="v2-audit"><h3>彻底删除审计</h3>' + auditListHtml(hardLogs, '暂无彻底删除记录。', 'hard') + '</div>' +

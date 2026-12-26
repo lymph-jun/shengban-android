@@ -19,7 +19,7 @@
     llmBase: 'https://api.deepseek.com', llmKey: '', llmModel: 'deepseek-chat',
     sttMode: 'api', sttBase: 'https://api.siliconflow.cn/v1', sttKey: '', sttModel: 'FunAudioLLM/SenseVoiceSmall',
     personaName: '小伴',
-    personaDesc: '你是我的 AI 语音伙伴，性格温暖、自然，带点幽默，善于倾听。',
+    personaDesc: '',
     autoSpeak: true
   };
 
@@ -1138,7 +1138,9 @@
     var s = state.settings;
     var name = displayPersonaName();
     var isSelf = !activeTarget || activeTarget.isSelf;
-    var desc = (activeTarget && activeTarget.desc) ? activeTarget.desc : String(s.personaDesc || '').trim();
+    // 只使用当前身份自己的人设；为空则不添加任何预设性格
+    var raw = String((activeTarget && activeTarget.desc) || '').trim();
+    var desc = raw ? '\n【人设（用户自定义）】\n' + raw + '\n（人设中标为“AI 推断”的内容只影响说话方式，不能当作经历事实。）' : '';
     var relation = activeTarget && activeTarget.relation ? ('关系：' + activeTarget.relation + '。') : '';
     var intro;
     if (isSelf) {

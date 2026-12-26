@@ -114,7 +114,8 @@
       '<div class="mm-profile-note" id="opProfileNote">仅本机 · ' + c.life + ' 条时间表</div>' +
       '</div>';
     h += '<div class="mm-profile-actions">' +
-      '<button type="button" class="mm-btn tiny ghost" data-oaction="edit">编辑</button>' +
+      '<button type="button" class="mm-btn tiny ghost" data-persona-edit="' + esc(p.id) + '">人设</button>' +
+        '<button type="button" class="mm-btn tiny ghost" data-oaction="edit">编辑</button>' +
       (ok ? '<button type="button" class="mm-btn tiny ghost" data-oaction="revoke">撤销授权</button>' : '') +
       '<button type="button" class="mm-btn tiny danger" data-oaction="delete">删除人物</button></div>';
     if (!ok) h += '<div class="mm-warn-box">授权已撤销，可重新授权</div>';

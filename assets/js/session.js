@@ -15,18 +15,15 @@
     if (!personaId) return null;
     if (!selfId) { var sp = await VoiceDB.getSelfPersona(); selfId = sp ? sp.id : null; }
     if (personaId === selfId) {
-      return { id: selfId, kind: 'self', isSelf: true, displayName: null, desc: null, relation: '', voice: null };  // voice 为 null：跟随声音列表「使用中」
+      var sDesc = window.VoicePersona ? await VoicePersona.text(selfId) : '';
+      return { id: selfId, kind: 'self', isSelf: true, displayName: null, desc: sDesc, relation: '', voice: null };  // voice 为 null：跟随声音列表「使用中」
     }
     var p = await VoiceDB.getPersona(personaId);
     if (!p || p.kind === 'self') return null;
     if (p.consent_confirmed !== 1) return null; // 已撤销授权不可作为对话对象
-    var prof = await VoiceDB.getPersonaProfile(personaId);
-    var parts = [];
-    if (prof.style_notes) parts.push('说话风格：' + prof.style_notes);
-    if (prof.catchphrases) parts.push('口头禅：' + prof.catchphrases);
-    if (prof.values_notes) parts.push('看重的事：' + prof.values_notes);
+    var desc = window.VoicePersona ? await VoicePersona.text(personaId) : '';
     var voice = (window.VoiceProfiles && VoiceProfiles.resolveForPersona) ? await VoiceProfiles.resolveForPersona(personaId) : null;
-    return { id: personaId, kind: p.kind, isSelf: false, displayName: p.display_name, desc: parts.join('；'), relation: p.relation || '', avatar: p.avatar_url || '', voice: voice };
+    return { id: personaId, kind: p.kind, isSelf: false, displayName: p.display_name, desc: desc, relation: p.relation || '', avatar: p.avatar_url || '', voice: voice };
   }
 
   async function init() {
@@ -34,6 +31,7 @@
     initDone = true;
     var b = bridge(); if (!b) return;
     var self = await VoiceDB.ensureSelfPersona(); selfId = self.id;
+    if (window.VoicePersona) await VoicePersona.migrateSelf(selfId);
     // 旧版单数组聊天记录 → self 的分对象聊天记录（只迁移一次）
     var migrated = await VoiceDB.getMeta('chat_v2_migrated');
     if (migrated !== '1') {

@@ -87,3 +87,15 @@ button.av-edit { border: 0; padding: 0; cursor: pointer; color: #fff; position: 
 .chat-subline { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .chat-selfsub { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .chat-selfsub[hidden] { display: none; }
+
+/* 人设编辑 */
+.pe-overlay .mm-sheet { max-height: 88%; overflow-y: auto; }
+.pe-overlay textarea { width: 100%; resize: vertical; font-size: 15px; flex: none; }
+.pe-draft, .pe-ai { display: flex; flex-direction: column; gap: 8px; }
+.pe-draft[hidden] { display: none; }
+.pe-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pe-row input { flex: 1; min-width: 0; }
+.pe-main { justify-content: flex-end; }
+.pe-ai small { color: var(--muted); font-size: 12px; }
+.pe-list { display: flex; flex-direction: column; gap: 8px; }
+.pe-item { min-height: 44px; text-align: left; padding: 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--input); color: var(--text); font-size: 15px; }
