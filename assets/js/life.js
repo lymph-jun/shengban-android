@@ -618,7 +618,7 @@
     if (up.length) {
       h += '<div class="lm-hero-scroll">' + up.map(renderHeroCard).join('') + '</div>';
     } else {
-      h += '<div class="lm-empty small">还没有进行中的倒计时或纪念日。点击右上角「新建」创建一个。</div>';
+      h += '<div class="ui-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><p>记下一个值得期待的日子</p><button type="button" class="lm-btn primary" data-action="new">新建记录</button></div>';
     }
     h += '</section>';
 
@@ -723,7 +723,7 @@
   function renderTimelineView() {
     var items = timelineItems();
     if (!items.length) {
-      return '<div class="lm-empty">时间线还是空的。<br>时间线只展示「人生事件」；倒计时与正计时请在「倒计时」页查看。新建一个人生事件记录过去、正在进行中的事，或未来的计划与心愿。</div>';
+      return '<div class="ui-empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><p>记下第一件人生事件</p><button type="button" class="lm-btn primary" data-action="new">新建记录</button></div>';
     }
     var counts = {};
     items.forEach(function (it) { counts[it.year] = (counts[it.year] || 0) + 1; });

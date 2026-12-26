@@ -37,7 +37,6 @@
   function renderHomeHtml() {
     var h = '<div class="mm-head"><div><h2>别人</h2><p class="mm-sub">他人的赛博分身 · 默认私有 · 仅保存在本机</p></div>' +
       '<button type="button" class="mm-btn primary" data-oaction="new">＋ 人物</button></div>';
-    h += '<div class="mm-note">涉及他人信息须先勾选授权并留痕；默认私有、不公开传播；删除人物会先创建可恢复快照移入回收站（可在设置→数据与删除恢复），并写入删除审计。</div>';
     h += '<section class="mm-section"><div class="mm-sec-head"><h3>人物</h3><span class="mm-count">' + state.personas.length + ' 位</span></div>';
     if (state.personas.length) {
       h += '<div class="mm-people-list">' + state.personas.map(function (p) {
@@ -52,10 +51,10 @@
           '<div class="mm-person-right">' + (ok ? '<span class="mm-ok">已授权</span>' : '<span class="mm-warn">授权已撤销</span>') + '<span class="mm-arrow">›</span></div></button>';
       }).join('') + '</div>';
     } else {
-      h += '<div class="mm-empty">还没有人物档案。点击右上角「人物」添加一位 AI 角色或真人；保存前必须勾选授权确认并留痕，所有内容仅保存在本机。</div>';
+      h += '<div class="ui-empty"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M19 8v6M22 11h-6"/></svg><p>添加第一位人物，和 TA 的分身聊天</p><button type="button" class="mm-btn primary" data-oaction="new">添加人物</button></div>';
     }
     h += '</section>';
-    h += '<div class="mm-foot-note">别人信息默认私有；共同记录在「时间表」新建/编辑时勾选并关联人物，只保存一条主记录，共享与解除关联都会留痕。</div>';
+    h += '<details class="help"><summary>帮助：授权与隐私</summary><p>涉及他人信息须先勾选授权并留痕；默认私有、不公开传播。删除人物会先创建可恢复快照移入回收站（设置 → 数据与删除可恢复），并写入删除审计。</p><p>共同记录在「时间表」新建或编辑时勾选并关联人物，只保存一条主记录，共享与解除关联都会留痕。</p></details>';
     return h;
   }
 

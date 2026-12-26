@@ -1021,7 +1021,8 @@
     var count = $('#voiceCount');
     if (count) count.textContent = state.voices.length ? state.voices.length + ' 个' : '';
     if (!state.voices.length) {
-      list.innerHTML = '<div class="empty-line">还没有声音。先在上面克隆一个，或者在下方选择一个预设音色体验。</div>';
+      list.innerHTML = '<div class="ui-empty"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg><p>用一段录音复刻你的声音</p><button type="button" class="btn primary">上传录音</button></div>';
+      list.querySelector('button').addEventListener('click', function () { var p = $('#pickBtn'); if (p) p.click(); });
       return;
     }
     list.innerHTML = state.voices.map(function (v) {
@@ -1207,10 +1208,12 @@
     var list = $('#chatList'); if (!list) return;
     list.innerHTML = '';
     if (!state.messages.length) {
-      var v = effectiveVoice();
-      var name = displayPersonaName();
-      var text = '我是' + name + '，' + (v ? '会用「' + v.name + '」的声音' : '') + '和你聊天。点右上角「通话」可以直接语音对话；也可以点输入框左边的麦克风说话，或直接打字。';
-      list.appendChild(makeMsgRow({ id: '', role: 'assistant', content: text }, { welcome: true }));
+      var box = document.createElement('div');
+      box.className = 'ui-empty chat-empty';
+      box.innerHTML = '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.8 8.8 0 0 1-3.8-.9L3 20l1.1-4.9A8.3 8.3 0 0 1 3 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 9 8.4z"/></svg><p></p><button type="button" class="btn primary">开始语音通话</button>';
+      box.querySelector('p').textContent = '和' + displayPersonaName() + '说点什么吧，打字或按麦克风都行';
+      box.querySelector('button').addEventListener('click', function () { var c = $('#callBtn'); if (c) c.click(); });
+      list.appendChild(box);
       return;
     }
     state.messages.forEach(function (m) { list.appendChild(makeMsgRow(m, {})); });

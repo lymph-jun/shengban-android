@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modules.css">
   <link rel="stylesheet" href="css/theme-scifi.css">
+  <link rel="stylesheet" href="css/ui.css">
 </head>
 <body>
 <div id="app">
@@ -29,16 +30,15 @@
   <main id="main">
     <!-- ======================= 对话 ======================= -->
     <section id="view-chat" class="view active" aria-label="对话">
-      <div class="chat-target-bar">
-        <label for="chatTargetSelect">当前对话对象</label>
-        <select id="chatTargetSelect" aria-label="当前对话对象"></select>
-        <span class="chat-target-note">按对象联动记忆/声音 · 分对象保存聊天记录</span>
-      </div>
       <div class="chat-head">
         <div class="chat-who">
           <div class="avatar" id="chatAvatar">伴</div>
           <div class="chat-who-text">
-            <div class="chat-name" id="chatPersonaName">小伴</div>
+            <div class="chat-pick">
+              <span class="chat-name" id="chatPersonaName">小伴</span>
+              <span class="chat-caret" aria-hidden="true">▾</span>
+              <select id="chatTargetSelect" aria-label="切换对话对象"></select>
+            </div>
             <button type="button" class="chat-voice" id="chatVoiceHint" title="更换音色">未选择音色</button>
           </div>
         </div>
@@ -70,7 +70,6 @@
           </label>
           <span>自动朗读回复</span>
           <span class="spacer"></span>
-          <span class="mini">语音通话会一直用当前音色说话</span>
         </div>
       </div>
     </section>
@@ -218,7 +217,7 @@
                     <button type="button" class="eye" data-eye="sfKey">显示</button>
                   </div>
                 </label>
-                <p class="hint">在 <a class="link" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener">cloud.siliconflow.cn/account/ak</a> 创建 Key。克隆使用 CosyVoice2-0.5B：克隆前需在硅基流动完成<b>实名认证</b>；声音复刻上传通常不收费，合成按字数计费（约 0.0003 元/字，以官网为准），账户需有少量余额。参考音频建议 8~10 秒（上限 30 秒），克隆时需要提供与录音一致的原文（应用会自动识别）。同一个 Key 还可用于语音识别 SenseVoice 和大模型。</p>
+                <details class="help"><summary>帮助</summary><p class="hint">在 <a class="link" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener">cloud.siliconflow.cn/account/ak</a> 创建 Key。克隆使用 CosyVoice2-0.5B：克隆前需在硅基流动完成<b>实名认证</b>；声音复刻上传通常不收费，合成按字数计费（约 0.0003 元/字，以官网为准），账户需有少量余额。参考音频建议 8~10 秒（上限 30 秒），克隆时需要提供与录音一致的原文（应用会自动识别）。同一个 Key 还可用于语音识别 SenseVoice 和大模型。</p></details>
               </div>
 
               <div data-provider-panel="minimax" hidden>
@@ -238,7 +237,7 @@
                     <option value="speech-02-hd">speech-02-hd</option>
                   </select>
                 </label>
-                <p class="hint">在 <a class="link" href="https://platform.minimax.cn/user-center/basic-information/interface-key" target="_blank" rel="noopener">MiniMax 开放平台</a> 创建 Key，并完成实名认证后才能复刻。快速复刻约 9.9 元/音色（首次用于合成时扣费），复刻音色若 7 天内未用于合成会被平台删除。参考音频须 10 秒~5 分钟（本应用最多截取 30 秒）。同一个 Key 还可用于 MiniMax 语音识别和大模型。</p>
+                <details class="help"><summary>帮助</summary><p class="hint">在 <a class="link" href="https://platform.minimax.cn/user-center/basic-information/interface-key" target="_blank" rel="noopener">MiniMax 开放平台</a> 创建 Key，并完成实名认证后才能复刻。快速复刻约 9.9 元/音色（首次用于合成时扣费），复刻音色若 7 天内未用于合成会被平台删除。参考音频须 10 秒~5 分钟（本应用最多截取 30 秒）。同一个 Key 还可用于 MiniMax 语音识别和大模型。</p></details>
               </div>
 
               <div data-provider-panel="stepfun" hidden>
@@ -248,7 +247,7 @@
                     <button type="button" class="eye" data-eye="stepKey">显示</button>
                   </div>
                 </label>
-                <p class="hint">在 <a class="link" href="https://platform.stepfun.com/interface-key" target="_blank" rel="noopener">platform.stepfun.com/interface-key</a> 创建 Key。复刻音色 10 元/个（加入语音库时收费）；合成 stepaudio-3-tts 95 元/百万计费字符（汉字按 3 字符计，约 0.0003 元/字）；语音识别约 0.45 元/小时；同一个 Key 也能用于对话大模型（如 step-3.5-flash）。参考音频 5~10 秒，支持 mp3/wav。</p>
+                <details class="help"><summary>帮助</summary><p class="hint">在 <a class="link" href="https://platform.stepfun.com/interface-key" target="_blank" rel="noopener">platform.stepfun.com/interface-key</a> 创建 Key。复刻音色 10 元/个（加入语音库时收费）；合成 stepaudio-3-tts 95 元/百万计费字符（汉字按 3 字符计，约 0.0003 元/字）；语音识别约 0.45 元/小时；同一个 Key 也能用于对话大模型（如 step-3.5-flash）。参考音频 5~10 秒，支持 mp3/wav。</p></details>
               </div>
 
               <div data-provider-panel="elevenlabs" hidden>
@@ -265,7 +264,7 @@
                     <option value="eleven_turbo_v2_5">eleven_turbo_v2_5（均衡）</option>
                   </select>
                 </label>
-                <p class="hint">在 <a class="link" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">ElevenLabs</a> 创建 Key。即时声音克隆需要付费套餐（Starter 及以上）。该服务在境外，使用可能需要稳定的网络环境。</p>
+                <details class="help"><summary>帮助</summary><p class="hint">在 <a class="link" href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">ElevenLabs</a> 创建 Key。即时声音克隆需要付费套餐（Starter 及以上）。该服务在境外，使用可能需要稳定的网络环境。</p></details>
               </div>
 
               <label class="field"><span>语速 <em class="em" id="speedVal">1×</em></span>
@@ -304,7 +303,7 @@
               <label class="field"><span>模型</span>
                 <input id="llmModel" data-setting="llmModel" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="deepseek-chat">
               </label>
-              <p class="hint">默认 DeepSeek（便宜、中文好）。如果 Base URL 是硅基流动、MiniMax 或 StepFun 的地址，API Key 留空时会自动沿用「语音服务」里同一家的 Key。也可以填写任何兼容 OpenAI 的地址（需要允许浏览器跨域访问）。</p>
+              <details class="help"><summary>帮助</summary><p class="hint">默认 DeepSeek（便宜、中文好）。如果 Base URL 是硅基流动、MiniMax 或 StepFun 的地址，API Key 留空时会自动沿用「语音服务」里同一家的 Key。也可以填写任何兼容 OpenAI 的地址（需要允许浏览器跨域访问）。</p></details>
               <div class="row between">
                 <button type="button" class="btn ghost small" id="testLlmBtn">测试连接</button>
                 <span class="mini status-line" id="testLlmStatus"></span>
@@ -364,7 +363,7 @@
             <label class="field"><span>人设描述</span>
               <textarea id="personaDesc" data-setting="personaDesc" rows="3" autocomplete="off" placeholder="例如：性格温柔、说话简短、喜欢关心人。"></textarea>
             </label>
-            <p class="hint">对话时会以这个名字和性格回复，声音由你在「我的 → 声音」选择的音色决定。为了让通话更自然，系统会提示大模型尽量说简短的句子、只输出可直接朗读的纯文本。</p>
+            <details class="help"><summary>帮助</summary><p class="hint">对话时会以这个名字和性格回复，声音由你在「我的 → 声音」选择的音色决定。为了让通话更自然，系统会提示大模型尽量说简短的句子、只输出可直接朗读的纯文本。</p></details>
           </section>
         </section>
 
@@ -393,8 +392,8 @@
                   <p class="sub">时间线、人生事件与人生年历共用数据；导入后自动同步年历</p>
                 </div>
               </div>
-              <p class="hint">导入支持 <b>.xlsx / .xls / .csv</b>，不强制固定模板：自动识别“左列时间、右列事件”，右列多件事按换行/逗号/顿号/分号等拆成多条事件；自动识别时间点、时间段、开始至今、模糊时间；同一时间段多件事都挂到该时间段。支持合并单元格、空单元格、表头行和常见中文时间写法。导入前会预览确认，可追加或覆盖现有时间线事件（不影响倒计时/正计时），空行与非法行会跳过并提示。</p>
-              <p class="hint">导出字段包括：时间、开始/结束时间、模糊时间、事件内容、事件类型、时间精度、结束精度、心得；导出的 .xlsx 可再次智能导入。</p>
+              <details class="help"><summary>帮助</summary><p class="hint">导入支持 <b>.xlsx / .xls / .csv</b>，不强制固定模板：自动识别“左列时间、右列事件”，右列多件事按换行/逗号/顿号/分号等拆成多条事件；自动识别时间点、时间段、开始至今、模糊时间；同一时间段多件事都挂到该时间段。支持合并单元格、空单元格、表头行和常见中文时间写法。导入前会预览确认，可追加或覆盖现有时间线事件（不影响倒计时/正计时），空行与非法行会跳过并提示。</p></details>
+              <details class="help"><summary>帮助</summary><p class="hint">导出字段包括：时间、开始/结束时间、模糊时间、事件内容、事件类型、时间精度、结束精度、心得；导出的 .xlsx 可再次智能导入。</p></details>
               <div class="row gap wrap">
                 <button type="button" class="btn ghost small" data-v2-action="import-life-excel">导入 Excel</button>
                 <button type="button" class="btn ghost small" data-v2-action="export-life-excel">导出 Excel</button>
