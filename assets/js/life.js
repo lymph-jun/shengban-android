@@ -1795,7 +1795,7 @@
   /* ---------------- 人生年历 ---------------- */
   function lifeYearEntries(age) {
     if (!window.LifeCal || !state.birthDate) return [];
-    var range = LifeCal.lifeYearRange(state.birthDate, age);
+    var range = LifeCal.calendarYearRange(state.birthDate, age);
     if (!range) return [];
     var out = [];
     // 年历只展示「人生事件」；倒计时 / 正计时不进入年历
@@ -1823,13 +1823,27 @@
     var lifespan = LifeCal.normalizeLifespan(state.lifeExpectancy);
     var cal = LifeCal.compute({ birthDate: state.birthDate, today: todayStr(), lifespan: lifespan });
     if (!cal) return '<div class="lm-empty small">出生日期无效，请重新设置。</div>';
+    // 年历格按公历年（1月1日–12月31日）划分：格子显示年份、面板日期范围、事件年份保持一致
+    var birthP = parseStrictYMD(state.birthDate);
+    var todayP = parseStrictYMD(todayStr());
+    var birthYear = birthP.y;
+    var gridYears = [];
+    for (var gi = 0; gi < lifespan; gi++) {
+      var gy = birthYear + gi;
+      gridYears.push({
+        age: gi, year: gy,
+        start: gy + '-01-01', end: gy + '-12-31',
+        state: gy < todayP.y ? 'past' : (gy === todayP.y ? 'current' : 'future')
+      });
+    }
+    var currentYearIndex = (todayP.y - birthYear >= 0 && todayP.y - birthYear < lifespan) ? (todayP.y - birthYear) : -1;
     var selectedAge = ui.lifeYear;
-    if (selectedAge === null || selectedAge === undefined || selectedAge < 0 || selectedAge >= cal.lifespan) {
-      selectedAge = cal.currentYearIndex >= 0 ? cal.currentYearIndex : null;
+    if (selectedAge === null || selectedAge === undefined || selectedAge < 0 || selectedAge >= lifespan) {
+      selectedAge = currentYearIndex >= 0 ? currentYearIndex : null;
     }
     var counts = {};
-    cal.years.forEach(function (y) { counts[y.age] = lifeYearEntries(y.age).length; });
-    var selectedRange = selectedAge !== null ? LifeCal.lifeYearRange(state.birthDate, selectedAge) : null;
+    gridYears.forEach(function (y) { counts[y.age] = lifeYearEntries(y.age).length; });
+    var selectedRange = selectedAge !== null ? LifeCal.calendarYearRange(state.birthDate, selectedAge) : null;
     var selectedEntries = selectedAge !== null ? lifeYearEntries(selectedAge) : [];
     var elapsedPeriod = periodText(cal.birthDate, cal.today) || cal.elapsedText;
     var remainingPeriod = '';
@@ -1859,14 +1873,14 @@
       '<div class="lm-life-track"><i style="width:' + Math.max(0, Math.min(100, cal.monthPct)).toFixed(2) + '%"></i></div>' +
       '<div class="lm-life-progress-sub">第 ' + cal.monthDay + ' / ' + cal.monthDays + ' 天（按实际天数）</div></div>' +
       '</div>';
-    h += '<div class="lm-life-grid-head"><span>一生的年份（每格一年，按生日周年）</span><span class="lm-life-legend"><i class="past"></i>已度过<i class="current"></i>当前<i class="future"></i>未来</span></div>';
+    h += '<div class="lm-life-grid-head"><span>一生的年份（按公历年，每格一年）</span><span class="lm-life-legend"><i class="past"></i>已度过<i class="current"></i>当前<i class="future"></i>未来</span></div>';
     h += '<div class="lm-life-grid" role="grid" aria-label="人生年份网格">';
-    cal.years.forEach(function (y) {
+    gridYears.forEach(function (y) {
       var stateCls = y.state === 'current' ? 'current' : y.state === 'past' ? 'past' : 'future';
       var selCls = selectedAge === y.age ? ' selected' : '';
-      var label = '第 ' + y.age + ' 年，' + fmtCN(y.start) + ' 至 ' + fmtCN(y.end) + '，' + (counts[y.age] || 0) + ' 条记录' + (y.state === 'current' ? '，当前正在经历' : '');
+      var label = '第 ' + (y.age + 1) + ' 年 · ' + y.year + ' 年，' + fmtCN(y.start) + ' 至 ' + fmtCN(y.end) + '，' + (counts[y.age] || 0) + ' 条记录' + (y.state === 'current' ? '，当前正在经历' : '');
       h += '<button type="button" class="lm-life-cell ' + stateCls + selCls + '" data-action="life-year" data-age="' + y.age + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
-        '<span class="lm-life-age">' + y.age + '</span><span class="lm-life-year">' + esc(String(y.start).slice(0, 4)) + '</span>' +
+        '<span class="lm-life-year-main">' + y.year + '</span>' +
         ((counts[y.age] || 0) > 0 ? '<i class="lm-life-dot"></i>' : '') + '</button>';
     });
     h += '</div>';
@@ -1874,8 +1888,8 @@
     h += '</div>';
 
     if (selectedAge !== null && selectedRange) {
-      var yr = cal.years[selectedAge];
-      var selTitle = '第 ' + selectedAge + ' 年' + (yr && yr.state === 'current' ? ' · 当前正在经历' : '');
+      var yr = gridYears[selectedAge];
+      var selTitle = selectedRange.year + ' 年 · 第 ' + (selectedAge + 1) + ' 年' + (yr && yr.state === 'current' ? ' · 当前正在经历' : '');
       h += '<div class="lm-life-year-panel">' +
         '<div class="lm-life-year-head"><div><b>' + esc(selTitle) + '</b><span>' + esc(fmtCN(selectedRange.start) + ' 至 ' + fmtCN(selectedRange.end)) + '</span></div>' +
         '<span class="lm-count">' + selectedEntries.length + ' 条记录</span></div>';
@@ -1892,8 +1906,8 @@
       }
       h += '</div>';
     }
-    if (cal.currentYearIndex < 0) {
-      h += '<div class="lm-hint">当前日期已超过设定的预期寿命目标，年历全部显示为已度过；你仍可以修改寿命目标继续查看。</div>';
+    if (currentYearIndex < 0 && todayP.y - birthYear >= lifespan) {
+      h += '<div class="lm-hint">当前年份已超过设定的预期寿命目标，年历全部显示为已度过；你仍可以修改寿命目标继续查看。</div>';
     }
     return h;
   }

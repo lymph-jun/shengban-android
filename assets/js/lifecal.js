@@ -161,6 +161,15 @@
     return { age: a, start: start, end: shiftDays(next, -1), endExclusive: next };
   }
 
+  // 年历网格的“年份格”按公历年划分（1月1日–12月31日），与格子显示的 YYYY 完全一致
+  function calendarYearRange(birthDate, index) {
+    var p = parseYMD(birthDate), i = parseInt(index, 10);
+    if (!p || !(i >= 0)) return null;
+    var y = p.y + i;
+    if (y > 9999) return null;
+    return { age: i, year: y, start: fmtYMD(y, 1, 1), end: fmtYMD(y, 12, 31) };
+  }
+
   /* ---------------- 记录时间区间（仅用于年历归属/排序，不生成展示日期） ---------------- */
   function boundsForPoint(e) {
     var precision = e.time_precision || 'day';
@@ -257,6 +266,6 @@
     daysInMonth: daysInMonth, shiftDays: shiftDays, daysBetween: daysBetween,
     addYearsClamped: addYearsClamped, fullYearsBetween: fullYearsBetween, fmtPct: fmtPct,
     normalizeLifespan: normalizeLifespan, compute: compute, lifeYearRange: lifeYearRange,
-    entrySpan: entrySpan, overlaps: overlaps
+    calendarYearRange: calendarYearRange, entrySpan: entrySpan, overlaps: overlaps
   };
 })();

@@ -1,6 +1,6 @@
 # 声伴 VoiceMate · Android 工程说明
 
-本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.1 / versionCode 16）的完整源码。
+本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.2 / versionCode 17）的完整源码。
 它是一个**内嵌 WebView 的 Android 应用**：界面与逻辑在 `assets/` 中（`index.html`、`css/`、`js/`），
 安装后从桌面图标独立运行，无需浏览器（只有调用语音/大模型 API 时才联网）。
 
@@ -313,3 +313,13 @@ bash build.sh                                  # 产出 ./VoiceMate.apk
   - 保留起点日期与标题；App 刷新/添加桌面时同步起点，并安排每日零点刷新 + AppWidget 30 分钟更新周期；点击小部件仍进入对应正计时详情。
 - **测试**：v7 45/45、v6 42/42、v5 71/71、v4 92/92、v3 68/68、v2 64/64、voice-ui 17/17、API 19/19 通过（年历断言更新为无交集文案；正计时小部件原生编译通过）。
 - **文件变更**：修改 `assets/js/life.js`（移除交集/全程卡片文案）、`java/com/voicemate/app/ElapsedWidgetProvider.java`（修复负值、已过年月天、零点刷新）、`res/layout/widget_elapsed.xml`（文本累计值）、`AndroidManifest.xml`（2.4.1 / 16 / 刷新 action）、`assets/js/db.js`（备份 appVersion 2.4.1）、`README-Android.md`。
+
+## v2.4.2（年历改为公历年格，事件按公历年归属，2026-12-26）
+
+- **修复年历年份与事件年份错位**：
+  - 原年历格子按生日周年划分（例如 2001-10-01 出生时，第 17 年平均跨 2018-10-01 至 2019-09-30，但格子只显示 2018），导致 2019 年 9 月开始的事件被放进显示 2018 的格子。
+  - 现年历网格改为**公历年**（每格 1 月 1 日–12 月 31 日）：格子只显示 `YYYY`（不再显示易被误认为年龄的 0/1/2 序号）；面板标题显示「YYYY 年 · 第 N 年」，日期范围显示「YYYY年1月1日 至 YYYY年12月31日」；事件按与公历年的区间交集归属，跨年事件在覆盖的每个公历年都出现。
+  - 示例：2001-10-01 出生、上大学 2019.9–2022.6，不再出现在 2018 格，而是出现在 2019、2020、2021、2022 格；上高中 2016.9–2019.6 仍在 2016–2019 各年出现；当前年份按公历年高亮。
+  - `lifecal.js` 新增 `calendarYearRange()`；生日周年/预期寿命/已度过百分比等统计仍按实际生日天数计算，不受公历年格影响。
+- **测试**：新增 `test/v8-tests.html` 15/15 通过（截图场景 2001-10-01 出生：2018 不含 2019.9 上大学、2019 含上大学、2026 当前高亮、面板日期范围与格子年份一致）；v7 45/45 通过。
+- **文件变更**：修改 `assets/js/lifecal.js`（calendarYearRange）、`assets/js/life.js`（公历年格/面板/网格显示）、`assets/css/modules.css`（格子年份样式）、`AndroidManifest.xml`（2.4.2 / 17）、`assets/js/db.js`（备份 appVersion 2.4.2）、`README-Android.md`。
