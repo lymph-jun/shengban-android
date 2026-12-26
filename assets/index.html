@@ -98,7 +98,7 @@
         <div class="card-head">
           <div>
             <h2>克隆新声音</h2>
-            <p class="sub">用一段录音或视频复刻声音</p>
+            
           </div>
           <span class="badge" id="cloneProviderPill">硅基流动</span>
         </div>
@@ -114,7 +114,7 @@
           <span class="rec-dot"></span>
           <span class="rec-label">正在录音</span>
           <span class="rec-time" id="recTime">0:00</span>
-          <span class="mini">最长 30 秒，说 8~10 秒最合适</span>
+          <span class="mini">建议 8~10 秒</span>
         </div>
 
         <div class="sample-box" id="sampleBox" hidden>
@@ -144,7 +144,7 @@
             <input id="voiceNameInput" maxlength="20" placeholder="例如：我的声音 / 爸爸的声音" autocomplete="off">
           </label>
           <div class="field" id="transcriptField">
-            <label for="transcriptInput">录音里说了什么？<span class="mini">（需与录音内容一致）</span></label>
+            <label for="transcriptInput">录音里说了什么？<span class="mini">（需与录音一致）</span></label>
             <textarea id="transcriptInput" rows="2" placeholder="例如：今天天气真不错，我们出去走走吧。" autocomplete="off"></textarea>
             <div class="row between">
               <button type="button" class="btn tiny ghost" id="autoTranscribeBtn">自动识别文字</button>
@@ -177,7 +177,7 @@
         <div id="presetList" class="preset-grid"></div>
       </section>
 
-      <p class="footnote">请仅使用你本人或已获明确授权的声音。克隆后的声音由第三方服务商合成，请遵守当地法律法规。</p>
+      <p class="footnote">仅限本人或已授权声音</p>
 
           </div>
         </div>
@@ -196,7 +196,7 @@
       <div id="settingsFolderBody" class="sf-body" hidden>
         <div id="settingsFolderSubIndex" class="sf-sub-index" hidden></div>
 
-        <section class="sf-folder" data-sf-folder="appearance" data-sf-title="界面设置" data-sf-desc="浅色、深色或跟随系统">
+        <section class="sf-folder" data-sf-folder="appearance" data-sf-title="界面设置">
           <div class="card">
             <h2>主题</h2>
             <div class="theme-options" role="group" aria-label="主题模式">
@@ -206,13 +206,13 @@
             </div>
           </div>
         </section>
-        <section class="sf-folder" data-sf-folder="api" data-sf-title="API 与模型" data-sf-desc="需要填写 API Key 的配置：语音服务、对话大模型、语音识别">
-          <div class="sf-subfolder" data-sf-subfolder="voice" data-sf-title="语音服务" data-sf-desc="声音复刻、文字转语音、语速与测试合成">
+        <section class="sf-folder" data-sf-folder="api" data-sf-title="API 与模型">
+          <div class="sf-subfolder" data-sf-subfolder="voice" data-sf-title="语音服务">
             <section class="card">
               <div class="card-head">
                 <div>
                   <h2>语音服务</h2>
-                  <p class="sub">声音复刻 + 文字转语音（在所选服务商处计费）</p>
+                  <p class="sub">按服务商计费</p>
                 </div>
               </div>
               <div class="seg" id="providerSeg" role="tablist" aria-label="声音服务商">
@@ -289,12 +289,12 @@
             </section>
           </div>
 
-          <div class="sf-subfolder" data-sf-subfolder="llm" data-sf-title="对话大模型" data-sf-desc="决定“说什么”，支持任意 OpenAI 兼容接口">
+          <div class="sf-subfolder" data-sf-subfolder="llm" data-sf-title="对话大模型">
             <section class="card">
               <div class="card-head">
                 <div>
                   <h2>对话大模型</h2>
-                  <p class="sub">决定“说什么”，支持任意 OpenAI 兼容接口</p>
+                  
                 </div>
               </div>
               <div class="chips" id="llmPresets">
@@ -323,12 +323,12 @@
             </section>
           </div>
 
-          <div class="sf-subfolder" data-sf-subfolder="stt" data-sf-title="语音识别" data-sf-desc="把你说的转成文字，语音输入和通话需要">
+          <div class="sf-subfolder" data-sf-subfolder="stt" data-sf-title="语音识别">
             <section class="card">
               <div class="card-head">
                 <div>
                   <h2>语音识别</h2>
-                  <p class="sub">把你说的转成文字，语音输入和通话需要</p>
+                  
                 </div>
               </div>
               <label class="field"><span>识别方式</span>
@@ -361,12 +361,12 @@
           </div>
         </section>
 
-        <section class="sf-folder" data-sf-folder="persona" data-sf-title="人设与对话" data-sf-desc="AI 伙伴的名字、性格与说话风格">
+        <section class="sf-folder" data-sf-folder="persona" data-sf-title="人设与对话">
           <section class="card">
             <div class="card-head">
               <div>
                 <h2>人设</h2>
-                <p class="sub">决定 AI 伙伴的名字、性格和说话风格</p>
+                
               </div>
             </div>
             <label class="field"><span>名字</span>
@@ -379,12 +379,12 @@
           </section>
         </section>
 
-        <section class="sf-folder" data-sf-folder="memory" data-sf-title="记忆与自动化" data-sf-desc="记忆注入、自动抽取与上下文">
+        <section class="sf-folder" data-sf-folder="memory" data-sf-title="记忆与自动化">
           <div id="settingsMemoryRoot"></div>
         </section>
 
-        <section class="sf-folder" data-sf-folder="data" data-sf-title="数据与隐私" data-sf-desc="隐私说明、清理 API Key、数据清空、回收站、完整备份与审计">
-          <div class="sf-subfolder" data-sf-subfolder="privacy" data-sf-title="隐私与 Key" data-sf-desc="本机存储说明与清除所有 API Key">
+        <section class="sf-folder" data-sf-folder="data" data-sf-title="数据与隐私">
+          <div class="sf-subfolder" data-sf-subfolder="privacy" data-sf-title="隐私与 Key">
             <section class="card">
               <div class="card-head"><div><h2>数据与隐私</h2></div></div>
               <p class="hint">• 所有 API Key、音色记录、聊天记录都只保存在本机存储（localStorage / IndexedDB）中，不会发送给本应用之外的任何服务器。<br>• 克隆用的录音会直接上传到你选择的服务商（硅基流动 / MiniMax / StepFun / ElevenLabs）；聊天内容会发送给你配置的大模型服务商。<br>• 在公共设备上使用后，请及时清除 Key 和数据。</p>
@@ -393,15 +393,15 @@
               </div>
             </section>
           </div>
-          <div class="sf-subfolder" data-sf-subfolder="delete" data-sf-title="数据与删除" data-sf-desc="清空我的/别人/全部数据、回收站、完整备份与审计">
+          <div class="sf-subfolder" data-sf-subfolder="delete" data-sf-title="数据与删除">
             <div id="settingsDataRoot"></div>
           </div>
-          <div class="sf-subfolder" data-sf-subfolder="lifeexcel" data-sf-title="时间线 Excel" data-sf-desc="智能导入 / 导出时间线与人生年历（xlsx / xls / csv）">
+          <div class="sf-subfolder" data-sf-subfolder="lifeexcel" data-sf-title="时间线 Excel">
             <section class="card">
               <div class="card-head">
                 <div>
                   <h2>时间线 / 年历智能 Excel 导入导出</h2>
-                  <p class="sub">时间线、人生事件与人生年历共用数据；导入后自动同步年历</p>
+                  
                 </div>
               </div>
               <details class="help"><summary>帮助</summary><p class="hint">导入支持 <b>.xlsx / .xls / .csv</b>，不强制固定模板：自动识别“左列时间、右列事件”，右列多件事按换行/逗号/顿号/分号等拆成多条事件；自动识别时间点、时间段、开始至今、模糊时间；同一时间段多件事都挂到该时间段。支持合并单元格、空单元格、表头行和常见中文时间写法。导入前会预览确认，可追加或覆盖现有时间线事件（不影响倒计时/正计时），空行与非法行会跳过并提示。</p></details>
@@ -416,7 +416,7 @@
         </section>
       </div>
       <div id="settingsModals"></div>
-      <p class="footnote">声伴 VoiceMate · 纯本地静态网页，无后端服务器 · 请仅使用你本人或已获授权的声音</p>
+      <p class="footnote">仅限本人或已授权声音</p>
     </section>
 
   </main>

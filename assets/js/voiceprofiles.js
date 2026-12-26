@@ -225,23 +225,23 @@
       var unOther = unimportedLegacy();
       var oh = '<div class="vp-panel vp-other-import">' +
         '<div class="mm-panel-head"><div><h3>导入已有音色</h3>' +
-        '<p class="mm-hint">从本机已有克隆声音中为「' + esc(persona ? persona.display_name : '该人物') + '」导入并绑定，不需要重新录音/上传；请确认已获该对象声音授权，仅本机私有。</p></div></div>';
+        '<p class="mm-hint">请确认已获声音授权</p></div></div>';
       if (!authed) {
-        oh += '<div class="mm-warn-box">该人物授权已撤销：不能导入或使用声音。</div>';
+        oh += '<div class="mm-warn-box">授权已撤销</div>';
       } else if (unOther.length) {
         oh += '<div class="vp-import"><div class="vp-mini">选择已有克隆音色：</div>' +
           unOther.map(function (x) { return '<button type="button" class="mm-btn tiny primary" data-vp-action="import-legacy" data-voice-id="' + esc(x.id) + '">导入「' + esc(x.name) + '」</button>'; }).join('') + '</div>';
       } else {
-        oh += '<div class="mm-empty">暂无可导入的已有克隆音色。请先在「我的 → 声音」中克隆或添加音色，再回来导入。</div>';
+        oh += '<div class="mm-empty">暂无可导入音色</div>';
       }
       oh += '</div>';
       oh += '<div class="vp-panel vp-other-imported">' +
         '<div class="mm-panel-head"><div><h3>已导入的声音 <span class="mm-count">' + (ui.profiles || []).length + '</span></h3>' +
-        '<p class="mm-hint">已导入的音色都会保留在这里，可随时切换绑定；之前导入的音色不会消失。</p></div></div>';
+        '</div></div>';
       if (ui.profiles && ui.profiles.length) {
         oh += '<div class="vp-list">' + ui.profiles.map(profileCard).join('') + '</div>';
       } else {
-        oh += '<div class="mm-empty">还没有导入的声音；从上方选择已有克隆音色即可导入。</div>';
+        oh += '<div class="mm-empty">还没有导入声音</div>';
       }
       oh += '</div>';
       root.innerHTML = '<div class="mm-module mm-p0 vp-module">' + oh + '</div>';
@@ -249,10 +249,10 @@
     }
     var h = '<div class="vp-panel">';
     h += '<div class="mm-panel-head"><div><h3>' + (ui.scope === 'self' ? '我的声音档案' : '「' + esc(persona ? persona.display_name : '该人物') + '」的声音档案') + '</h3>' +
-      '<p class="mm-hint">录制/上传克隆或导入已有克隆音色；状态机：克隆中 → 已就绪 / 失败；默认私有，仅本机保存档案，不保存录音。失败不阻塞对话/通话，会降级使用默认音色或文字。</p></div>' +
+      '<p class="mm-hint">仅本机保存，不存录音</p></div>' +
       (authed ? '<button type="button" class="mm-btn tiny primary" data-vp-action="new">＋ 录音 / 上传克隆</button>' : '') + '</div>';
     if (ui.scope !== 'self' && !authed) {
-      h += '<div class="mm-warn-box">该人物授权已撤销：不能新增、导入、试听或绑定声音；已有档案不会自动删除，但不会被对话/通话使用。</div>';
+      h += '<div class="mm-warn-box">授权已撤销</div>';
     }
     if (ui.scope === 'self') {
       var un = unimportedLegacy();
@@ -263,14 +263,14 @@
     } else if (authed) {
       var unOther = unimportedLegacy();
       if (unOther.length) {
-        h += '<div class="vp-import"><div class="vp-mini">从已有克隆音色导入（需确认已获该对象声音授权）：</div>' +
+        h += '<div class="vp-import"><div class="vp-mini">需已获声音授权</div>' +
           unOther.map(function (v) { return '<button type="button" class="mm-btn tiny ghost" data-vp-action="import-legacy" data-voice-id="' + esc(v.id) + '">导入「' + esc(v.name) + '」</button>'; }).join('') + '</div>';
       }
     }
     if (ui.profiles.length) {
       h += '<div class="vp-list">' + ui.profiles.map(profileCard).join('') + '</div>';
     } else {
-      h += '<div class="mm-empty">还没有声音档案。' + (authed ? '可以录制或上传一段音频克隆，或从已有克隆音色导入。' : '该人物授权已撤销，暂无可用声音。') + '<br><span class="mm-mini-note">没有可用声音时，对话/通话会降级使用当前默认音色；仍失败则保留文字，不阻塞聊天。</span></div>';
+      h += '<div class="mm-empty">' + (authed ? '还没有声音档案' : '授权已撤销') + '</div>';
     }
     h += '</div>';
     root.innerHTML = '<div class="mm-module mm-p0 vp-module">' + h + '</div>' + renderCloneModal();

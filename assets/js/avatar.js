@@ -44,7 +44,7 @@
     VoiceDB.setPersonaAvatar(id, url).then(function () { close(); done(null); }, function (err) { done(err); });
   }
   function crop(persona, img, done) {
-    var o = overlay('<h3>裁剪头像</h3><p class="mm-sheet-sub">拖动图片或圆框，双指缩放图片；拖右下角圆点调整圆框。</p>' +
+    var o = overlay('<h3>裁剪头像</h3><p class="mm-sheet-sub">拖动缩放，圆点调大小</p>' +
       '<canvas class="av-canvas" width="' + STAGE * 2 + '" height="' + STAGE * 2 + '"></canvas>' +
       '<label class="av-zoom">缩放<input type="range" min="1" max="6" step="0.01" value="1"></label>' +
       '<div class="mm-sheet-actions"><button type="button" class="mm-btn ghost" data-av="cancel">取消</button><span class="av-spacer"></span><button type="button" class="mm-btn primary" data-av="ok">保存头像</button></div>');

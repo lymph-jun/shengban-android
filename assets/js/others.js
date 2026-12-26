@@ -50,7 +50,7 @@
     });
   }
   function renderHomeHtml() {
-    var h = '<div class="mm-head"><div><h2>别人</h2><p class="mm-sub">他人的赛博分身 · 默认私有 · 仅保存在本机</p></div>' +
+    var h = '<div class="mm-head"><div><h2>别人</h2><p class="mm-sub">仅保存在本机</p></div>' +
       '<button type="button" class="mm-btn primary" data-oaction="new">＋ 人物</button></div>';
     h += '<section class="mm-section"><div class="mm-sec-head"><h3>人物</h3><span class="mm-count">' + state.personas.length + ' 位</span></div>';
     if (state.personas.length) {
@@ -62,7 +62,7 @@
           '<div class="mm-person-main"><div class="mm-person-name">' + esc(p.display_name) + '</div>' +
           '<div class="mm-person-meta"><span class="mm-badge ' + (p.kind === 'other_real' ? 'real' : 'ai') + '">' + (p.kind === 'other_real' ? '真人' : 'AI 角色') + '</span>' +
           (p.relation ? '<span class="mm-relation">' + esc(p.relation) + '</span>' : '') +
-          '<span class="mm-count">' + c.life + ' 条时间表 · ' + (ok ? (c.voiceReady ? '声音已就绪' : '声音未绑定（默认降级）') : '声音不可用') + '</span></div></div>' +
+          '<span class="mm-count">' + c.life + ' 条时间表 · ' + (ok ? (c.voiceReady ? '声音已就绪' : '声音未绑定') : '声音不可用') + '</span></div></div>' +
           '<div class="mm-person-right">' + (ok ? '<span class="mm-ok">已授权</span>' : '<span class="mm-warn">授权已撤销</span>') + '<span class="mm-arrow">›</span></div></button>';
       }).join('') + '</div>';
     } else {
@@ -86,7 +86,7 @@
       '<label class="mm-radio"><input type="radio" name="opType" value="other_real"' + (p.kind === 'other_real' ? ' checked' : '') + '><span>真人（现实中的对方）</span></label></div></div>';
     h += '<div class="mm-field"><label for="opRelation">关系 <span class="mm-optional">（可不填）</span></label><input id="opRelation" class="mm-input" type="text" maxlength="20" placeholder="例如：朋友 / 家人 / 伴侣 / 角色 / 同事" value="' + esc(p.relation || '') + '"></div>';
     h += '<div class="mm-field"><label class="mm-check mm-consent"><input id="opConsent" type="checkbox"' + (consentChecked ? ' checked' : '') + '><span>' + esc(window.Persona ? Persona.CONSENT_TEXT : '我确认有权使用该对象信息；仅用于本机私人记录，不公开传播。') + '</span></label>' +
-      '<div class="mm-hint">保存时必须勾选；系统将记录授权时间与文本版本留痕（当前版本 ' + esc(window.VoiceConst.CONSENT_TEXT_VER) + '）。可随时撤销授权；撤销后该人物时间表与声音不参与注入/使用。</div></div>';
+      '<div class="mm-hint">授权将留痕，可撤销</div></div>';
     h += '<div class="mm-private-row">可见性：仅本机私有（is_public 恒为 0，不提供公开分享）</div>';
     h += '<button type="button" class="mm-btn primary block" data-oaction="save">' + (isNew ? '保存人物' : '保存修改') + '</button>';
     h += '</div>';
@@ -94,7 +94,7 @@
   }
 
   function renderVoiceHtml() {
-    return '<div class="mm-note">只保留「导入已有音色（已有克隆声音）」：从本机已有克隆音色中为 TA 选择并绑定，不需要重新录音或上传；请确认已获该对象声音授权，仅本机私有。没有可用声音时会降级使用默认音色或文字。</div><div id="otherVoiceProfiles"></div>';
+    return '<div id="otherVoiceProfiles"></div>';
   }
 
   function renderProfileHtml() {
@@ -111,13 +111,13 @@
       '<div class="mm-consent-line ' + (ok ? 'ok' : 'bad') + '">' +
       (ok ? ('已确认授权（留痕：' + esc(String(p.consent_at || p.created_at || '').slice(0, 10)) + ' · 版本 ' + esc(p.consent_text_ver || '—') + '）')
           : '授权已撤销：该人物的时间表/声音不参与任何注入与使用，既有数据不会自动删除') + '</div>' +
-      '<div class="mm-profile-note" id="opProfileNote">仅本机私有（is_public=0） · ' + c.life + ' 条时间表</div>' +
+      '<div class="mm-profile-note" id="opProfileNote">仅本机 · ' + c.life + ' 条时间表</div>' +
       '</div>';
     h += '<div class="mm-profile-actions">' +
       '<button type="button" class="mm-btn tiny ghost" data-oaction="edit">编辑</button>' +
       (ok ? '<button type="button" class="mm-btn tiny ghost" data-oaction="revoke">撤销授权</button>' : '') +
       '<button type="button" class="mm-btn tiny danger" data-oaction="delete">删除人物</button></div>';
-    if (!ok) h += '<div class="mm-warn-box">授权已撤销：可以编辑并重新勾选授权恢复（将记录新的授权时间与版本），或删除该人物。</div>';
+    if (!ok) h += '<div class="mm-warn-box">授权已撤销，可重新授权</div>';
     h += '<div class="lm-segbar mm-tabs" role="tablist">' +
       ['timeline:时间表', 'voice:声音'].map(function (x) {
         var k = x.split(':')[0], lab = x.split(':')[1];
@@ -134,8 +134,8 @@
     var p = state.persona || {};
     return '<div class="vm2-overlay op-delete" data-oaction="modal-bg"><div class="vm2-dialog" role="dialog" aria-modal="true">' +
       '<h3>删除人物？</h3>' +
-      '<p>将先为「' + esc(p.display_name || '') + '」的人物档案、独立时间表、声音档案与相关记录创建可恢复快照并移入回收站，同时写入删除审计；可在设置→数据与删除→回收站恢复，只有彻底删除快照后才物理抹除。</p>' +
-      '<label class="v2-check-row"><input type="checkbox" id="opDeleteShared"><span>连同与 TA 的共同记录一起删除（会删除我的侧主记录；不勾选则保留我的侧主记录并解除关联，不自动生成备注）</span></label>' +
+      '<p>删除后可在回收站恢复</p>' +
+      '<label class="v2-check-row"><input type="checkbox" id="opDeleteShared"><span>同时删除共同记录</span></label>' +
       '<div class="vm2-dialog-actions"><button type="button" class="vm2-btn ghost" data-oaction="delete-cancel">取消</button>' +
       '<button type="button" class="vm2-btn danger" data-oaction="delete-confirm">删除</button></div></div></div>';
   }
@@ -306,7 +306,7 @@
       var life = await VoiceDB.listLifeEntriesForPersona(ui.id);
       state.counts = { life: life.length };
       var el = document.getElementById('opProfileNote');
-      if (el) el.textContent = '仅本机私有（is_public=0） · ' + life.length + ' 条时间表';
+      if (el) el.textContent = '仅本机 · ' + life.length + ' 条时间表';
     } catch (e) {}
   }
   function init() {

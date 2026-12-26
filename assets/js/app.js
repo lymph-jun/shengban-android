@@ -27,22 +27,22 @@
     siliconflow: {
       label: '硅基流动',
       needsTranscript: true,
-      cloneHint: '上传一段 8~10 秒、单人、无背景音乐的录音或视频（最多截取 30 秒），也可以直接录一段。克隆时需要提供与录音内容一致的原文，应用会用语音识别自动填好，请核对。'
+      cloneHint: ''
     },
     minimax: {
       label: 'MiniMax',
       needsTranscript: false,
-      cloneHint: '上传一段 10~30 秒、单人、清晰的录音或视频（平台要求 10 秒~5 分钟），也可以直接录一段。克隆前需在 MiniMax 开放平台完成实名认证；快速复刻音色约 9.9 元/个，部分套餐会赠送。'
+      cloneHint: '需先实名认证'
     },
     stepfun: {
       label: 'StepFun',
       needsTranscript: false,
-      cloneHint: '上传一段 5~10 秒、单人、清晰的录音或视频（StepFun 要求 5~18 秒，本应用保守限制在 10 秒内最稳），也可以直接录一段后截取。'
+      cloneHint: ''
     },
     elevenlabs: {
       label: 'ElevenLabs',
       needsTranscript: false,
-      cloneHint: '上传一段 8~10 秒清晰、单人、无背景音乐的录音或视频（最多截取 30 秒），也可以直接录一段。'
+      cloneHint: ''
     }
   };
 
@@ -1015,7 +1015,7 @@
     var wrap = $('#currentVoiceWrap'); if (!wrap) return;
     var v = getCurrentVoice();
     if (!v) {
-      wrap.innerHTML = '<section class="card empty-card"><div class="empty-orb"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg></div><h2>还没有选择声音</h2><p class="hint">在下面上传一段录音或视频克隆你的声音，或直接点选一个预设音色。聊天和通话时会用这个声音“说话”。</p></section>';
+      wrap.innerHTML = '<section class="card empty-card"><div class="empty-orb"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></svg></div><h2>还没有选择声音</h2></section>';
       return;
     }
     wrap.innerHTML = '<section class="card current-card"><div class="current-main"><div class="voice-avatar big">' + esc(initialOf(v.name)) + '</div><div class="current-info"><div class="current-name">' + esc(v.name) + ' <span class="badge">' + (v.builtin ? '预设' : '已克隆') + '</span></div><div class="mini">当前音色 · ' + esc(providerLabel(v.provider)) + '</div></div></div><div class="current-actions"><button type="button" class="btn small ghost" data-action="preview-current">试听</button><button type="button" class="btn small primary" data-action="go-chat">去对话</button></div></section>';
@@ -1051,7 +1051,7 @@
     var sub = $('#presetSub');
     if (sub) sub.textContent = presets.length ? providerLabel(provider) + ' 系统音色 · 无需克隆' : providerLabel(provider) + ' 没有内置预设';
     if (!presets.length) {
-      wrap.innerHTML = '<div class="empty-line" style="grid-column: 1 / -1;">当前服务商没有预设音色，请先在上面克隆一个声音。</div>';
+      wrap.innerHTML = '<div class="empty-line" style="grid-column: 1 / -1;">请先在上面克隆声音</div>';
       return;
     }
     wrap.innerHTML = presets.map(function (p) {
@@ -1216,7 +1216,7 @@
       var box = document.createElement('div');
       box.className = 'ui-empty chat-empty';
       box.innerHTML = '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.8 8.8 0 0 1-3.8-.9L3 20l1.1-4.9A8.3 8.3 0 0 1 3 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 9 8.4z"/></svg><p></p><button type="button" class="btn primary">开始语音通话</button>';
-      box.querySelector('p').textContent = '和' + displayPersonaName() + '说点什么吧，打字或按麦克风都行';
+      box.querySelector('p').textContent = '和' + displayPersonaName() + '说点什么吧';
       box.querySelector('button').addEventListener('click', function () { var c = $('#callBtn'); if (c) c.click(); });
       list.appendChild(box);
       return;

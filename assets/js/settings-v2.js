@@ -101,7 +101,7 @@
     if (!folderBody || !folderHome) return;
     folderBody.hidden = true;
     folderHome.hidden = false;
-    folderHome.innerHTML = '<div class="sf-home-head"><h2>全部设置</h2><p class="sub">按文件夹整理的本地设置；需要 API Key 的配置统一在「API 与模型」中。</p></div>' +
+    folderHome.innerHTML = '<div class="sf-home-head"><h2>全部设置</h2></div>' +
       '<div class="sf-card-list">' + allFolders().map(function (f) {
         var m = metaOf(f, 'folder');
         return folderCardHtml('folder', m.title, m.desc, 'data-sf-folder-open', m.id, f.getAttribute('data-sf-icon-html') || FOLDER_SVG);
@@ -223,7 +223,7 @@
       return ({ ok: '已注入', empty: '无可注入', timeout: '超时静默降级', error: '失败静默降级', disabled: '已关闭', blocked: '授权已撤销/跳过' })[st] || st || '—';
     }
     var injAuditHtml;
-    if (!injLogs.length) injAuditHtml = '<div class="mm-empty">暂无注入记录（关闭记忆注入时不记录）。</div>';
+    if (!injLogs.length) injAuditHtml = '<div class="mm-empty">暂无注入记录</div>';
     else {
       injAuditHtml = '<ul class="v2-audit-list">' + injLogs.map(function (l) {
         var mode = l.mode === 'call' ? '通话' : '聊天';
@@ -235,18 +235,18 @@
     }
     var recycleHtml = snapshots.length
       ? snapshots.map(snapshotHtml).join('')
-      : '<div class="mm-empty">回收站是空的。清空数据、删除人物/记录/记忆/声音档案或拒绝抽取候选时，会自动在这里生成可恢复快照。</div>';
+      : '<div class="mm-empty">回收站为空</div>';
 
     memoryRoot.innerHTML =
       '<section class="card v2-card">' +
-        '<div class="card-head"><div><h2>记忆与抽取</h2><p class="sub">上下文注入与自动抽取（纯本地处理）</p></div></div>' +
+        '<div class="card-head"><div><h2>记忆与抽取</h2></div></div>' +
         '<label class="v2-check-row"><input type="checkbox" id="v2MemoryInjection"' + (injection ? ' checked' : '') + '><span>在对话/语音通话中注入已记录的记忆、时间表与共同经历（按当前对话对象；≤400 字；250ms 超时静默降级；关闭后不注入、不记录注入日志）</span></label>' +
         '<label class="v2-check-row"><input type="checkbox" id="v2ExtractionEnabled"' + (extractionEnabled ? ' checked' : '') + '><span>对话后自动抽取记忆候选（低置信度/无原文依据不存；未归属不猜；只进入待确认队列，默认开启，可随时关闭以节省调用）</span></label>' +
       '</section>';
 
     dataRoot.innerHTML =
       '<section class="card v2-card">' +
-        '<div class="card-head"><div><h2>数据与删除</h2><p class="sub">软删除 + 本地快照回收站 + 完整备份</p></div></div>' +
+        '<div class="card-head"><div><h2>数据与删除</h2></div></div>' +
         '<p class="hint">「清空我的」「清空别人」「清空全部」以及删除人物/时间表/记忆/声音档案/抽取候选时，会先自动创建本地快照移入回收站（记录批次、时间、范围与摘要），并写入删除审计。只有点击「彻底删除」并二次确认后才会物理抹除快照；默认保留最近 10 批，可配置 1–100 批。清空「我的」仍保留聊天记录与设置/API Key；清空「别人」会删除别人的聊天记录；清空「全部」会删除全部业务数据与设置/API Key/聊天记录，但保留回收站快照与审计。</p>' +
         '<div class="row gap wrap v2-data-btns">' +
           '<button type="button" class="btn ghost small" data-v2-action="clear-my">清空我的数据</button>' +
@@ -256,7 +256,7 @@
         '<div class="v2-recycle">' +
           '<div class="v2-recycle-head"><h3>回收站 / 可恢复快照 <span class="v2-count">' + snapshots.length + '</span></h3>' +
           '<label class="v2-limit">保留批次 <input id="v2RecycleLimit" class="v2-number" type="number" min="1" max="100" value="' + limit + '"> 批</label></div>' +
-          '<p class="hint">快照仅保存在本机 IndexedDB（包含时间表配图/声音档案元数据等大对象，不挤占 localStorage）；恢复不会删除快照，只有彻底删除或超过保留批次自动裁剪才物理抹除。</p>' +
+          '<p class="hint">快照仅保存在本机</p>' +
           '<div class="v2-snap-list">' + recycleHtml + '</div>' +
         '</div>' +
         '<div class="v2-backup">' +

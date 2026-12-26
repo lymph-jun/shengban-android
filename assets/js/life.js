@@ -601,7 +601,7 @@
         '<div class="lm-birth-right">' + ring(ratio) + '</div></div>';
     }
     return '<div class="lm-birth-card lm-birth-empty">' +
-      '<div><div class="lm-birth-kicker">出生至今</div><div class="lm-birth-sub">设置出生日期后，按「已过去 X年X月X日」显示你来到世界的时间；只保存在本机。</div></div>' +
+      '<div><div class="lm-birth-kicker">出生至今</div><div class="lm-birth-sub">仅保存在本机</div></div>' +
       '<button type="button" class="lm-btn tiny ghost" data-action="open-birth">设置出生日期</button></div>';
   }
   function renderCountdownView() {
@@ -656,7 +656,6 @@
       });
       h += '</div></details></section>';
     }
-    h += '<div class="lm-foot-note">所有内容仅保存在本机 · 默认私有 · 可随时删除</div>';
     return h;
   }
 
@@ -1094,10 +1093,10 @@
         '<button type="button" class="lm-type-btn' + (isLunar ? ' active' : '') + '" data-action="set-calendar" data-calendar="lunar">农历（阴历）</button></div></div>';
     }
     if (type === 'countdown') {
-      h += '<div class="lm-field"><label>时间类型</label><div class="lm-hint lm-time-locked">时间点 · 精确到日（倒计时需要完整目标日期；支持阳历/农历与每年重复）</div></div>';
+      h += '<div class="lm-field"><label>时间类型</label><div class="lm-hint lm-time-locked">时间点 · 精确到日</div></div>';
     }
     if (type === 'elapsed') {
-      h += '<div class="lm-field"><label>时间类型</label><div class="lm-hint lm-time-locked">时间点 · 精确到日（正计时需要完整起点日期，不支持模糊或时间段）</div></div>';
+      h += '<div class="lm-field"><label>时间类型</label><div class="lm-hint lm-time-locked">时间点 · 精确到日</div></div>';
     }
     if (type === 'event') {
       h += '<div class="lm-field"><label>时间类型</label><div class="lm-type-seg lm-time-seg">' +
@@ -1105,13 +1104,9 @@
           return '<button type="button" class="lm-type-btn' + (d.time_type === tt ? ' active' : '') + '" data-action="set-time-type" data-time-type="' + tt + '">' + TIME_TYPE_LABELS[tt] + '</button>';
         }).join('') + '</div>';
       if (d.time_type === 'point') {
-        h += '<div class="lm-hint">时间点：精度可选年 / 年月 / 年月日；未填写的月、日不会自动补全。</div>';
       } else if (d.time_type === 'range') {
-        h += '<div class="lm-hint">时间段：开始与结束各自保存精度；可添加多个内部事件，内部事件也可以继续是时间段；多个时间段允许重叠。</div>';
       } else if (d.time_type === 'ongoing') {
-        h += '<div class="lm-hint">开始至今：只填开始时间，结束时间为「至今」；时间线显示为「XXXX年X月—至今」，并标记进行中。</div>';
       } else {
-        h += '<div class="lm-hint">模糊时间：按你选择的描述记录，不会自动换算为具体日期。</div>';
       }
       h += '</div>';
     }
@@ -1127,7 +1122,7 @@
         '<select id="lmLunarDay" class="lm-input">' + ldOpts + '</select></div>' +
         '<label class="lm-check"><input id="lmLunarLeap" type="checkbox"' + (d.lunar_is_leap ? ' checked' : '') + '><span>闰月（仅在该农历年存在此闰月时出现）</span></label>' +
         '<div id="lmLunarPreview" class="lm-hint lm-lunar-preview">' + esc(previewText) + '</div>' +
-        '<div class="lm-hint">支持农历大小月与闰月；每年重复时若某年农历小月无三十，按廿九处理；不勾选闰月按正常月份换算；勾选闰月后仅在有该闰月的年份出现；界面显示下次对应的阳历日期。</div></div>';
+        '</div>';
     } else if (type === 'elapsed' || type === 'countdown') {
       h += '<div class="lm-field"><label for="lmDate">' + (type === 'countdown' ? '目标日期' : '起点日期') + '</label>' +
         '<input id="lmDate" class="lm-input" type="date" value="' + esc(d.entry_type === 'countdown' ? d.target_date : (d.entry_type === 'elapsed' ? d.occurred_at : '')) + '"></div>';
@@ -1144,7 +1139,7 @@
       } else {
         h += '<input id="lmDate" class="lm-input" type="date" value="' + dateInputValue(d.time_year, d.time_month, d.time_day) + '">';
       }
-      h += '<div class="lm-hint">当前保存的时间精度：' + PRECISION_LABELS[pr] + (pr === 'day' ? (parseStrictYMD(d.occurred_at) ? ' · ' + esc(fmtCN(d.occurred_at)) : '') : '') + '</div></div>';
+      h += '</div>';
     } else if (d.time_type === 'range') {
       h += renderRangeEndpointTop(d, 'start', '开始时间');
       h += renderRangeEndpointTop(d, 'end', '结束时间');
@@ -1154,13 +1149,12 @@
       h += renderSubEventsSection(d, '还没有内部事件。开始至今的人生事件也可以添加多个内部事件，彼此的时间段允许重叠。');
     } else {
       h += renderTopFuzzyFields(d);
-      h += '<div class="lm-hint">模糊时间只保存你选择的年份/季节/旬或描述，不会自动换算为具体日期，也不会编造月日。</div>';
     }
     var repeatAllowed = type === 'countdown' || (type === 'event' && d.time_type === 'point' && d.time_precision === 'day');
     if (repeatAllowed) {
       h += '<label class="lm-check"><input id="lmRepeat" type="checkbox"' + (d.repeat_yearly ? ' checked' : '') + '><span>' + (isLunar ? '每年重复（农历生日 / 纪念日，每年按农历换算下次阳历日期）' : '每年重复（生日 / 相识日 / 纪念日）') + '</span></label>';
     } else if (type === 'event') {
-      h += '<div class="lm-hint">每年重复仅支持精确到日的时间点；当前时间类型不会自动重复。</div>';
+      h += '<div class="lm-hint">仅精确到日可重复</div>';
     }
     // 共同记录：直接放在时间表中，关联某个人物（只保存一条主记录）
     if (ui.scope === 'self') {
@@ -1170,7 +1164,7 @@
       var selectedShare = linkedIds.length ? linkedIds[0] : '';
       h += '<div class="lm-field"><label class="lm-check"><input id="lmSharedToggle" type="checkbox"' + (sharedChecked ? ' checked' : '') + (others.length ? '' : ' disabled') + '><span>共同记录（关联某个人物）</span></label>';
       if (!others.length) {
-        h += '<div class="lm-hint">还没有「别人」人物档案。可在「别人」页添加人物并授权后，再把这条记录设为共同记录。</div>';
+        h += '<div class="lm-hint">先在「别人」添加人物</div>';
       } else {
         h += '<select id="lmSharedPerson" class="lm-input lm-share-select"><option value="">请选择关联人物</option>' + others.map(function (op) {
           var authed = op.consent_confirmed === 1;
@@ -1178,15 +1172,15 @@
           var disabled = !authed && !sel;
           return '<option value="' + esc(op.id) + '"' + (sel ? ' selected' : '') + (disabled ? ' disabled' : '') + '>' + esc(op.display_name) + '（' + (op.kind === 'other_real' ? '真人' : 'AI') + (authed ? '' : ' · 授权已撤销') + '）</option>';
         }).join('') + '</select>';
-        if (linkedIds.length > 1) h += '<div class="lm-hint">这条记录原关联了多个人物；保存共同记录时只保留所选的一位。</div>';
+        if (linkedIds.length > 1) h += '<div class="lm-hint">仅保留所选一位</div>';
       }
-      h += '<div class="lm-hint">勾选后只保存一条主记录（在我的名下），双方在各自时间表中看到同一条；不勾选则只是我的独立记录。取消勾选或对方删除只解除关联，不自动生成备注，不复制两份；未授权人物不可关联。</div></div>';
+      h += '<div class="lm-hint">勾选后对方可见</div></div>';
     } else {
       var blockedShare = !state.ownerConsent && !d.shareMine;
       h += '<div class="lm-field"><label class="lm-check"><input id="lmShareMine" type="checkbox"' + (d.shareMine ? ' checked' : '') + (blockedShare ? ' disabled' : '') + '><span>共同记录（同时记入我的时间表，关联当前人物）</span></label>' +
-        '<div class="lm-hint">勾选后主记录保存在「我」名下并关联当前人物，两边时间表看到同一条；取消勾选或删除只解除关联，保留我的侧记录，不自动生成备注。' + (blockedShare ? ' 当前人物授权已撤销，不能新增关联。' : '') + '</div></div>';
+        '<div class="lm-hint">勾选后对方可见' + (blockedShare ? ' · 授权已撤销' : '') + '</div></div>';
     }
-    h += '<div class="lm-field"><label for="lmContent">心得 / 记录 <span class="lm-optional">（可不填）</span></label><textarea id="lmContent" class="lm-textarea" rows="4" maxlength="4000" placeholder="写几句当时的感受，或想对未来的自己说的话…">' + esc(d.content) + '</textarea></div>';
+    h += '<div class="lm-field"><label for="lmContent">心得 / 记录 <span class="lm-optional">（可不填）</span></label><textarea id="lmContent" class="lm-textarea" rows="4" maxlength="4000" placeholder="写点感受…">' + esc(d.content) + '</textarea></div>';
     h += '<div class="lm-field-row"><div class="lm-field"><label for="lmEmotion">心情 <span class="lm-optional">（可不填）</span></label><input id="lmEmotion" class="lm-input" type="text" maxlength="16" placeholder="如：平静 / 开心 / 怀念" value="' + esc(d.emotion) + '"></div>' +
       '<div class="lm-field"><label for="lmTags">标签 <span class="lm-optional">（逗号分隔）</span></label><input id="lmTags" class="lm-input" type="text" maxlength="120" placeholder="如：旅行, 家人" value="' + esc((d.tags || []).join('，')) + '"></div></div>';
     h += '<div class="lm-field"><label>配图 <span class="lm-optional">（最多 2 张，仅保存在本机）</span></label><div class="lm-media-grid">';
@@ -1837,7 +1831,7 @@
     if (!state.birthDate || !parseStrictYMD(state.birthDate)) {
       return '<div class="lm-life-card lm-life-setup">' +
         '<div class="lm-life-setup-title">人生年历</div>' +
-        '<div class="lm-hint">设置出生日期后，可按预期寿命查看整个人生的年份网格、已度过百分比、年度/月度进度，并可点击某一年查看对应的人生记录。</div>' +
+        '<div class="lm-hint">设置后查看人生年历</div>' +
         '<button type="button" class="lm-btn tiny primary" data-action="open-birth">设置出生日期</button></div>';
     }
     var lifespan = LifeCal.normalizeLifespan(state.lifeExpectancy);
@@ -1914,7 +1908,7 @@
         '<div class="lm-life-year-head"><div><b>' + esc(selTitle) + '</b><span>' + esc(fmtCN(selectedRange.start) + ' 至 ' + fmtCN(selectedRange.end)) + '</span></div>' +
         '<span class="lm-count">' + selectedEntries.length + ' 条记录</span></div>';
       if (!selectedEntries.length) {
-        h += '<div class="lm-empty small">这一年没有找到记录。点击上方任意年份格子可切换查看；修改时间类型后，记录会归入对应年份。</div>';
+        h += '<div class="lm-empty small">这一年暂无记录</div>';
       } else {
         h += '<div class="lm-life-entry-list">';
         selectedEntries.forEach(function (e) {
@@ -1927,7 +1921,7 @@
       h += '</div>';
     }
     if (currentYearIndex < 0 && todayP.y - birthYear >= lifespan) {
-      h += '<div class="lm-hint">当前年份已超过设定的预期寿命目标，年历全部显示为已度过；你仍可以修改寿命目标继续查看。</div>';
+      h += '<div class="lm-hint">已超过预期寿命目标</div>';
     }
     return h;
   }
@@ -1941,7 +1935,7 @@
     var sub = isSelf ? '关于你自己 · 仅本机私有' : ('关于「' + esc(state.ownerName || '该人物') + '」· 仅本机私有');
     h += '<div class="lm-head"><div><h2>' + title + '</h2><p class="lm-sub">' + sub + '</p></div>' +
       '<button type="button" class="lm-btn primary" data-action="new"' + (!isSelf && !state.ownerConsent ? ' disabled' : '') + '>＋ 新建</button></div>';
-    if (!isSelf && !state.ownerConsent) h += '<div class="lm-empty small">该人物授权已撤销：不能新增或编辑记录；既有记录保留，但不参与任何注入/使用。</div>';
+    if (!isSelf && !state.ownerConsent) h += '<div class="lm-empty small">授权已撤销，仅可查看</div>';
     h += '<div class="lm-segbar" role="tablist">' +
       '<button type="button" class="lm-seg' + (ui.view === 'countdown' ? ' active' : '') + '" data-action="view" data-view="countdown">倒计时</button>' +
       '<button type="button" class="lm-seg' + (ui.view === 'timeline' ? ' active' : '') + '" data-action="view" data-view="timeline">时间线</button>' +
@@ -1955,7 +1949,7 @@
     var h = '';
     if (ui.birthOpen) {
       h += '<div class="lm-overlay" data-action="overlay"><div class="lm-sheet" role="dialog" aria-modal="true">' +
-        '<h3>设置出生日期</h3><p class="lm-sheet-sub">只保存在本机，用于按「已过去 X年X月X日」显示出生至今的时间。</p>' +
+        '<h3>设置出生日期</h3><p class="lm-sheet-sub">仅保存在本机</p>' +
         '<input id="lmBirthDate" class="lm-input" type="date" max="' + todayStr() + '" value="' + esc(state.birthDate || '') + '">' +
         '<div class="lm-sheet-actions">' + (state.birthDate ? '<button type="button" class="lm-btn tiny danger" data-action="clear-birth">清除</button>' : '') +
         '<span class="lm-spacer"></span><button type="button" class="lm-btn tiny ghost" data-action="close-birth">取消</button>' +
@@ -1966,7 +1960,7 @@
       if (!(exVal >= 1 && exVal <= 150)) exVal = 80;
       var exMode = ui.expectMode === 'custom' ? 'custom' : ([70, 80, 90].indexOf(exVal) >= 0 ? 'preset' : 'custom');
       h += '<div class="lm-overlay top" data-action="overlay"><div class="lm-sheet" role="dialog" aria-modal="true">' +
-        '<h3>设置预期寿命目标</h3><p class="lm-sheet-sub">仅用于人生年历的可视化，不是寿命预测或医学建议。可按 70 / 80 / 90 岁或自定义 1–150 岁；百分比按实际天数计算。</p>' +
+        '<h3>设置预期寿命目标</h3><p class="lm-sheet-sub">仅作展示，非预测</p>' +
         '<div class="lm-type-seg lm-expect-seg">' +
         [70, 80, 90].map(function (n) {
           return '<button type="button" class="lm-type-btn' + (exMode === 'preset' && exVal === n ? ' active' : '') + '" data-action="set-expect" data-value="' + n + '">' + n + ' 岁</button>';
@@ -1974,7 +1968,6 @@
         '<button type="button" class="lm-type-btn' + (exMode === 'custom' ? ' active' : '') + '" data-action="set-expect" data-value="custom">自定义</button></div>' +
         '<div class="lm-field"><label for="lmExpectInput">自定义年龄（1–150 岁）</label>' +
         '<input id="lmExpectInput" class="lm-input" type="number" min="1" max="150" step="1" value="' + exVal + '"' + (exMode === 'preset' ? ' disabled' : '') + '></div>' +
-        '<div class="lm-hint">例如：70 / 80 / 90 岁，或自定义 85 岁。修改后年历的百分比、网格、年度/月度进度会立即按新目标重新计算。</div>' +
         '<div class="lm-sheet-actions"><span class="lm-spacer"></span>' +
         '<button type="button" class="lm-btn tiny ghost" data-action="close-expect">取消</button>' +
         '<button type="button" class="lm-btn tiny primary" data-action="save-expect">保存</button></div></div></div>';
