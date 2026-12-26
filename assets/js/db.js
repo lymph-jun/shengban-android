@@ -1542,6 +1542,30 @@
       return owned.length;
     });
   }
+  // 仅清空/覆盖「人生事件」（时间线/年历共用），保留倒计时与正计时
+  async function clearLifeEventsForPersonaV2(personaId) {
+    var userId = await getUserId();
+    var now = nowISO();
+    return withTx(VM_ALL_STORES, 'readwrite', async function (tx) {
+      var owned = await tGetIdx(tx, 'life_entry', 'owner_persona_id', personaId);
+      var events = (owned || []).filter(function (e) { return e && e.entry_type === 'event'; });
+      if (!events.length) {
+        await tPut(tx, 'deletion_log', { id: uid('d_'), user_id: userId, scope: 'life_entry', target_id: personaId, deleted_at: now, mode: 'soft', snapshot_id: null, batch_id: null, empty: true, clearEventsOnly: true });
+        return 0;
+      }
+      var ids = {}; events.forEach(function (e) { ids[e.id] = 1; });
+      var allLinks = await tGetAll(tx, 'entry_persona_link');
+      var links = allLinks.filter(function (l) { return l.target_type === 'life_entry' && ids[l.target_id]; });
+      var storesData = { life_entry: events, entry_persona_link: links };
+      var prefs = await vmGetPrefsTx(tx);
+      for (var j = 0; j < links.length; j++) await tDel(tx, 'entry_persona_link', links[j].id);
+      for (var i = 0; i < events.length; i++) await tDel(tx, 'life_entry', events[i].id);
+      var snap = vmMakeSnapshot('life_entry', personaId, storesData, prefs, {}, { label: '覆盖导入时间线事件', clearEventsOnly: true }, now, userId);
+      await vmWriteSnapshot(tx, snap, userId, now);
+      await vmLogSoft(tx, userId, 'life_entry', personaId, now, snap, { clearEventsOnly: true });
+      return events.length;
+    });
+  }
   async function deleteMemoryItemV2(id) {
     var userId = await getUserId();
     var now = nowISO();
@@ -1938,7 +1962,7 @@
       }
     } catch (e) { legacyBase = null; }
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.3.1', exportedAt: now,
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.4.0', exportedAt: now,
       note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
       stores: stores, legacyBase: legacyBase, userId: userId
@@ -2015,7 +2039,7 @@
     savePersona: savePersona, revokeConsent: revokeConsent,
     getPersonaProfile: getPersonaProfile, savePersonaProfile: savePersonaProfile,
     saveLifeEntry: saveLifeEntry, getLifeEntry: getLifeEntry, listOwnedLifeEntries: listOwnedLifeEntries,
-    deleteLifeEntry: deleteLifeEntryV2, clearLifeEntriesForPersona: clearLifeEntriesForPersonaV2,
+    deleteLifeEntry: deleteLifeEntryV2, clearLifeEntriesForPersona: clearLifeEntriesForPersonaV2, clearLifeEventsForPersona: clearLifeEventsForPersonaV2,
     saveMemoryItem: saveMemoryItem, listOwnedMemoryItems: listOwnedMemoryItems, listUnassignedMemories: listUnassignedMemories,
     deleteMemoryItem: deleteMemoryItemV2, assignMemoryOwner: assignMemoryOwner,
     addSharedLink: addSharedLink, removeSharedLink: removeSharedLink, listSharedForPersona: listSharedForPersona,

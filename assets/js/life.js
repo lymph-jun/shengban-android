@@ -327,33 +327,60 @@
   }
   function syncDesktopWidgets() {
     try {
-      if (!window.VoiceMateNative || typeof window.VoiceMateNative.syncCountdownWidgets !== 'function') return;
-      var arr = [];
+      var countArr = [], elapsedArr = [];
       (state.entries || []).forEach(function (e) {
-        if (e.entry_type !== 'countdown') return;
-        var info = countdownInfo(e); if (!info) return;
-        arr.push({ id: e.id, title: e.title || '倒计时', targetDate: info.targetDate });
+        if (e.entry_type === 'countdown') {
+          var info = countdownInfo(e); if (!info) return;
+          countArr.push({ id: e.id, title: e.title || '倒计时', targetDate: info.targetDate });
+        } else if (e.entry_type === 'elapsed' && parseYMD(e.occurred_at)) {
+          elapsedArr.push({ id: e.id, title: e.title || '正计时', startDate: e.occurred_at });
+        }
       });
-      if (arr.length) window.VoiceMateNative.syncCountdownWidgets(JSON.stringify(arr));
+      if (!window.VoiceMateNative) return;
+      if (countArr.length && typeof window.VoiceMateNative.syncCountdownWidgets === 'function') {
+        window.VoiceMateNative.syncCountdownWidgets(JSON.stringify(countArr));
+      }
+      if (elapsedArr.length && typeof window.VoiceMateNative.syncElapsedWidgets === 'function') {
+        window.VoiceMateNative.syncElapsedWidgets(JSON.stringify(elapsedArr));
+      }
     } catch (err) {}
   }
-  function pinCountdownWidget(id) {
+  function pinWidget(id) {
     var e = getEntry(id);
-    if (!e || e.entry_type !== 'countdown') { toast('只有倒计时可以添加到桌面', 'error'); return; }
-    var info = countdownInfo(e);
-    if (!info || !parseYMD(info.targetDate)) { toast('倒计时日期无效，无法添加小部件', 'error'); return; }
-    if (!window.VoiceMateNative || typeof window.VoiceMateNative.pinCountdownWidget !== 'function') {
-      toast('桌面小部件仅支持在声伴 App 中使用', 'error'); return;
+    if (!e || (e.entry_type !== 'countdown' && e.entry_type !== 'elapsed')) {
+      toast('只有倒计时或正计时可以添加到桌面', 'error'); return;
+    }
+    if (e.entry_type === 'countdown') {
+      var info = countdownInfo(e);
+      if (!info || !parseYMD(info.targetDate)) { toast('倒计时日期无效，无法添加小部件', 'error'); return; }
+      if (!window.VoiceMateNative || typeof window.VoiceMateNative.pinCountdownWidget !== 'function') {
+        toast('桌面小部件仅支持在声伴 App 中使用', 'error'); return;
+      }
+      try {
+        var res = String(window.VoiceMateNative.pinCountdownWidget(e.id, e.title || '倒计时', info.targetDate) || '');
+        if (res.indexOf('OK') === 0) toast('请在系统弹窗中确认把「' + (e.title || '倒计时') + '」添加到桌面', 'ok');
+        else toast(res.indexOf('ERROR:') === 0 ? res.slice(6) : '添加桌面小部件失败', 'error');
+      } catch (err) { toast('添加桌面小部件失败：' + ((err && err.message) || err), 'error'); }
+      return;
+    }
+    if (!parseYMD(e.occurred_at)) { toast('正计时起点日期无效，无法添加小部件', 'error'); return; }
+    if (!window.VoiceMateNative || typeof window.VoiceMateNative.pinElapsedWidget !== 'function') {
+      toast('正计时桌面小部件仅支持在声伴 App 中使用', 'error'); return;
     }
     try {
-      var res = String(window.VoiceMateNative.pinCountdownWidget(e.id, e.title || '倒计时', info.targetDate) || '');
-      if (res.indexOf('OK') === 0) toast('请在系统弹窗中确认把「' + (e.title || '倒计时') + '」添加到桌面', 'ok');
-      else toast(res.indexOf('ERROR:') === 0 ? res.slice(6) : '添加桌面小部件失败', 'error');
-    } catch (err) { toast('添加桌面小部件失败：' + ((err && err.message) || err), 'error'); }
+      var resE = String(window.VoiceMateNative.pinElapsedWidget(e.id, e.title || '正计时', e.occurred_at) || '');
+      if (resE.indexOf('OK') === 0) toast('请在系统弹窗中确认把「' + (e.title || '正计时') + '」添加到桌面', 'ok');
+      else toast(resE.indexOf('ERROR:') === 0 ? resE.slice(6) : '添加正计时小部件失败', 'error');
+    } catch (err2) { toast('添加正计时小部件失败：' + ((err2 && err2.message) || err2), 'error'); }
   }
-  function removeCountdownWidget(id) {
+  function removeEntryWidget(e) {
     try {
-      if (window.VoiceMateNative && typeof window.VoiceMateNative.removeCountdownWidget === 'function') window.VoiceMateNative.removeCountdownWidget(id);
+      if (!e || !window.VoiceMateNative) return;
+      if (e.entry_type === 'countdown' && typeof window.VoiceMateNative.removeCountdownWidget === 'function') {
+        window.VoiceMateNative.removeCountdownWidget(e.id);
+      } else if (e.entry_type === 'elapsed' && typeof window.VoiceMateNative.removeElapsedWidget === 'function') {
+        window.VoiceMateNative.removeElapsedWidget(e.id);
+      }
     } catch (err) {}
   }
   function parseJsonArr(v) {
@@ -770,7 +797,7 @@
     var subs = e.entry_type === 'event' ? subEventsOf(e) : [];
     var h = '';
     h += '<div class="lm-subhead"><button type="button" class="lm-back" data-action="back">‹ 返回</button>' +
-      '<div class="lm-subhead-actions">' + (e.entry_type === 'countdown' ? '<button type="button" class="lm-btn tiny ghost" data-action="pin-widget" data-id="' + esc(e.id) + '">添加到桌面</button>' : '') +
+      '<div class="lm-subhead-actions">' + ((e.entry_type === 'countdown' || e.entry_type === 'elapsed') ? '<button type="button" class="lm-btn tiny ghost" data-action="pin-widget" data-id="' + esc(e.id) + '">添加到桌面</button>' : '') +
       '<button type="button" class="lm-btn tiny ghost" data-action="edit" data-id="' + esc(e.id) + '">编辑</button>' +
       '<button type="button" class="lm-btn tiny danger" data-action="ask-delete" data-id="' + esc(e.id) + '">' + ((ui.scope === 'other' && e.owner_persona_id === state.selfId) ? '解除共同记录' : '删除') + '</button></div></div>';
     h += renderDetailHero(e);
@@ -1667,7 +1694,7 @@
     };
     try {
       await VoiceDB.saveLifeEntry(ev);
-      removeCountdownWidget(e.id);
+      removeEntryWidget(e);
       try {
         if (ev.owner_persona_id === state.selfId) {
           var srcLinks = await VoiceDB.listLinksForTarget('life_entry', e.id);
@@ -1697,7 +1724,7 @@
         return;
       }
       await VoiceDB.deleteLifeEntry(id);
-      if (cur && cur.entry_type === 'countdown') removeCountdownWidget(cur.id);
+      if (cur) removeEntryWidget(cur);
       await reloadData();
       emitDataChanged(); emitDataChanged(state.selfId);
       ui.screen = 'home'; ui.id = null;
@@ -1785,6 +1812,50 @@
     });
     return out;
   }
+  function formatRangeEndpoint(e, prefix, fallbackYmd) {
+    var pr = e[prefix + '_precision'] || 'day';
+    var y = parseInt(e[prefix + '_year'], 10), m = parseInt(e[prefix + '_month'], 10), d = parseInt(e[prefix + '_day'], 10);
+    if (prefix === 'end' && (e.time_type === 'ongoing')) return '至今';
+    if (validYear(y)) {
+      if (pr === 'year') return y + '年';
+      if (pr === 'month' && validMonth(m)) return y + '年' + m + '月';
+      if (pr === 'day' && validMonth(m) && validDay(y, m, d)) return fmtCN3(y, m, d);
+    }
+    return fmtCN(fallbackYmd) || fallbackYmd || '时间未知';
+  }
+  // 当前生日年与事件时间区间的交集展示：卡片内明确“全程”或“交集”，避免只显示与当前年份错位的完整时间段
+  function entryYearOverlapInfo(e, range) {
+    if (!e || !range || !window.LifeCal) return null;
+    var span = LifeCal.entrySpan(e);
+    if (!span || !LifeCal.overlaps(span, range)) return null;
+    var fullLabel = entryTimeLabel(e);
+    if (e.time_type === 'point') {
+      return { primary: fullLabel, secondary: '', full: true };
+    }
+    if (e.time_type === 'fuzzy') {
+      var fullFuzzy = span.start >= range.start && span.end <= range.end;
+      return { primary: fullLabel, secondary: fullFuzzy ? '' : '模糊时间 · 按时间区间与本年有交集', full: fullFuzzy };
+    }
+    var ys = range.start, ye = range.end;
+    var s = span.start > ys ? span.start : ys;
+    var en = span.end < ye ? span.end : ye;
+    var full = (s === span.start && en === span.end);
+    if (full) {
+      return { primary: '全程：' + fullLabel, secondary: '', full: true };
+    }
+    var today = todayStr();
+    var startLabel = (s === span.start) ? formatRangeEndpoint(e, 'start', s) : fmtCN(s);
+    var endLabel;
+    if (e.time_type === 'ongoing') {
+      if (en === span.end && span.end >= today) endLabel = '至今';
+      else if (s === span.start && en >= today) endLabel = '至今';
+      else endLabel = fmtCN(en);
+    } else {
+      endLabel = (en === span.end) ? formatRangeEndpoint(e, 'end', en) : fmtCN(en);
+    }
+    var secondary = '全程：' + fullLabel + (e.time_type === 'ongoing' ? ' · 进行中' : '');
+    return { primary: '交集：' + startLabel + ' — ' + endLabel, secondary: secondary, full: false };
+  }
   function renderLifeCalendarView() {
     if (ui.scope !== 'self') return '';
     if (!state.birthDate || !parseStrictYMD(state.birthDate)) {
@@ -1832,7 +1903,7 @@
       '<div class="lm-life-track"><i style="width:' + Math.max(0, Math.min(100, cal.monthPct)).toFixed(2) + '%"></i></div>' +
       '<div class="lm-life-progress-sub">第 ' + cal.monthDay + ' / ' + cal.monthDays + ' 天（按实际天数）</div></div>' +
       '</div>';
-    h += '<div class="lm-life-grid-head"><span>一生的年份</span><span class="lm-life-legend"><i class="past"></i>已度过<i class="current"></i>当前<i class="future"></i>未来</span></div>';
+    h += '<div class="lm-life-grid-head"><span>一生的年份（每格一年，按生日周年）</span><span class="lm-life-legend"><i class="past"></i>已度过<i class="current"></i>当前<i class="future"></i>未来</span></div>';
     h += '<div class="lm-life-grid" role="grid" aria-label="人生年份网格">';
     cal.years.forEach(function (y) {
       var stateCls = y.state === 'current' ? 'current' : y.state === 'past' ? 'past' : 'future';
@@ -1857,8 +1928,10 @@
       } else {
         h += '<div class="lm-life-entry-list">';
         selectedEntries.forEach(function (e) {
+          var info = entryYearOverlapInfo(e, selectedRange) || { primary: entryTimeLabel(e), secondary: '', full: true };
           h += '<button type="button" class="lm-life-entry" data-action="open-entry" data-id="' + esc(e.id) + '">' +
-            '<div class="lm-life-entry-main"><b>' + esc(e.title) + '</b><span>' + esc(entryTimeLabel(e)) + '</span></div>' +
+            '<div class="lm-life-entry-main"><b>' + esc(e.title) + '</b><span>' + esc(info.primary) + '</span>' +
+            (info.secondary ? '<span class="lm-life-entry-sub">' + esc(info.secondary) + '</span>' : '') + '</div>' +
             '<span class="lm-badge">' + esc(e.entry_type === 'event' ? (TIME_TYPE_LABELS[e.time_type] || '事件') : TYPES[e.entry_type].label) + '</span></button>';
         });
         h += '</div>';
@@ -1976,7 +2049,7 @@
       return;
     }
     if (action === 'convert') { collectIfEdit(); void convertCountdown(el.dataset.id); return; }
-    if (action === 'pin-widget') { pinCountdownWidget(el.dataset.id); return; }
+    if (action === 'pin-widget') { pinWidget(el.dataset.id); return; }
     if (action === 'save') { void saveEntry(); return; }
     if (action === 'set-type') { setType(el.dataset.type); return; }
     if (action === 'set-time-type') { setTimeType(el.dataset.timeType); return; }
@@ -2089,6 +2162,40 @@
   }
 
   /* ---------------- 对外接口 ---------------- */
+  function isMounted(ownerPersonaId, scope) {
+    return !!(root && root.__lifeOwner === ownerPersonaId && root.__lifeScope === scope && root.querySelector && root.querySelector('.lm-module'));
+  }
+  function handleBack() {
+    if (!root) return false;
+    var view = root.closest ? root.closest('.view') : null;
+    if (view && !view.classList.contains('active')) return false;
+    if (ui.confirm) { ui.confirm = null; render(); return true; }
+    if (ui.birthOpen) { ui.birthOpen = false; render(); return true; }
+    if (ui.expectOpen) { ui.expectOpen = false; render(); return true; }
+    if (ui.screen === 'edit') {
+      collectIfEdit();
+      ui.screen = ui.id ? 'detail' : 'home';
+      render(); scrollLifeTop();
+      return true;
+    }
+    if (ui.screen === 'detail') {
+      ui.screen = 'home'; ui.id = null;
+      render(); scrollLifeTop();
+      return true;
+    }
+    return false;
+  }
+  async function openEntryById(id) {
+    if (!id || !root) return false;
+    try {
+      await reloadData();
+      var e = getEntry(id);
+      if (!e) { toast('记录不存在或已删除', 'error'); return false; }
+      ui.screen = 'detail'; ui.id = id; ui.draft = null; ui.confirm = null;
+      render(); scrollLifeTop();
+      return true;
+    } catch (err) { return false; }
+  }
   async function clearTimeline(silent) {
     try {
       await VoiceDB.clearLifeEntriesForPersona(state.ownerPersonaId);
@@ -2127,6 +2234,8 @@
     ui.screen = 'home'; ui.id = null; ui.draft = null; ui.confirm = null; ui.birthOpen = false;
     ui.view = 'countdown'; ui.lifeYear = null; ui.expectOpen = false; ui.expectDraft = null; ui.expectMode = 'preset';
     state.ownerPersonaId = ui.ownerPersonaId; state.scope = ui.scope;
+    root.__lifeOwner = ui.ownerPersonaId;
+    root.__lifeScope = ui.scope;
     ui.fmt = 'ymd';
     root.innerHTML = '<div class="lm-module' + (ui.theme === 'scifi' ? ' lm-scifi' : '') + '"><div class="lm-empty">加载中…</div></div>';
     await loadAndRender();
@@ -2139,6 +2248,9 @@
     } catch (e) {}
   }
   function clearAll(silent) { return clearTimeline(silent); }
-  window.LifeModule = { mount: mount, refresh: refresh, clearAll: clearAll };
+  window.LifeModule = {
+    mount: mount, refresh: refresh, clearAll: clearAll,
+    isMounted: isMounted, handleBack: handleBack, openEntryById: openEntryById
+  };
 
 })();

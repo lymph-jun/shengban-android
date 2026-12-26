@@ -1,6 +1,6 @@
 # 声伴 VoiceMate · Android 工程说明
 
-本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.3.1 / versionCode 14）的完整源码。
+本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.0 / versionCode 15）的完整源码。
 它是一个**内嵌 WebView 的 Android 应用**：界面与逻辑在 `assets/` 中（`index.html`、`css/`、`js/`），
 安装后从桌面图标独立运行，无需浏览器（只有调用语音/大模型 API 时才联网）。
 
@@ -278,3 +278,26 @@ bash build.sh                                  # 产出 ./VoiceMate.apk
   - 保留原设置项全部 ID、事件绑定与备份/回收站/审计功能；设置文件夹导航由 `settings-v2.js` 统一管理。
 - **测试**：新增 `test/v6-tests.html` 42/42 通过（进行中时间类型、倒计时卡片/出生占比/修改按钮、时间线与年历分类隔离、声音多导入与切换、设置文件夹导航）；v5 71/71、v2 64/64、v3 68/68、v4 92/92、voice-ui 17/17、API 19/19 通过。
 - **文件变更**：修改 `assets/js/db.js`（ongoing 时间类型/备份版本 2.3.1）、`assets/js/lifecal.js`（ongoing 区间）、`assets/js/life.js`（展示修复/ongoing/分类隔离）、`assets/js/voiceprofiles.js`（已导入列表/自有音色反向同步）、`assets/js/me.js`（自有音色同步调用）、`assets/js/app.js`（克隆后同步声音档案/保留 createdAt）、`assets/js/settings-v2.js`（文件夹导航与双挂载点）、`index.html`（设置文件夹结构与 settingsMemoryRoot/settingsDataRoot）、`assets/css/modules.css`（设置文件夹/时间类型样式）、`AndroidManifest.xml`（2.3.1 / 14）。
+
+## v2.4.0（独立 Tab 返回栈 / 年历跨年交集 / 智能 Excel 导入导出 / 正计时小部件，2026-12-26）
+
+- **每个底部 Tab 独立返回栈**：
+  - `router.js` 重构为 4 个独立页面栈（对话 / 我的 / 别人 / 设置）：切换底部 Tab 不写入返回栈，切回原 Tab 恢复该 Tab 上次页面栈顶；Tab 内二级页返回上一级；根页面返回弹出退出确认（Android 原生 `MainActivity.onBackPressed` 改为调用网页 `window.VoiceBack()`，确认后由 `VoiceMateNative.finishApp()` 退出），不再回到上一个 Tab，也不再使用 WebView 全局历史。
+  - 我的时间表内部状态、设置文件夹位置等在切回 Tab 时尽量保留；详情/编辑页硬件返回优先由 LifeModule 处理（编辑返回详情/首页、详情返回列表），“我的”时间表挂载复用避免重置状态。
+  - 内部导航统一使用 `history.replaceState` 更新地址栏 hash，不污染浏览器/WebView 历史。
+- **年历跨年事件交集匹配**：
+  - 生日年网格、计数、年份记忆统一按时间区间交集匹配；跨年时间段/开始至今事件覆盖的每个生日年都会出现，同年多个事件全部列出。
+  - 年份记忆卡片显示与当前生日年的交集时间段（如「交集：2019年9月1日 — 2019年12月31日」）并保留「全程：…」说明；当前进行中的开始至今事件显示「进行中」；点开年份面板头部明确「第 X 年 + 生日年日期范围」，网格格子、第X年、日期范围与事件时间保持一致。
+  - 模糊时间不编造日期，仅按区间与本年有交集提示。
+- **时间线 / 年历智能 Excel 导入导出（设置 → 数据与隐私 → 时间线 Excel）**：
+  - Android 使用系统文件选择器 SAF（`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`），解析与生成在原生后台线程执行；支持 `.xlsx`（ZIP+XML）、`.xls`（OLE2+BIFF8 常见表格）、`.csv`（UTF-8/GB18030 回退），兼容合并单元格、空单元格、表头行。
+  - 导入不强制固定模板：自动识别“左列时间、右列事件”；右列多件事按换行/逗号/顿号/分号/竖线拆成多条事件；同一时间段多件事都挂到该时间段；自动识别时间点/时间段/开始至今/模糊时间及常见中文日期写法；导出格式可再次智能导入。
+  - 导入前展示预览弹窗（文件、识别条数、跳过行及原因、前 20 条预览），支持「追加导入」或「覆盖现有时间线事件」；覆盖仅清空我的「人生事件」并自动创建可恢复快照，不影响倒计时/正计时；空行与非法行跳过提示；导入后自动刷新时间线与人生年历。
+  - 导出字段：时间、开始时间、结束时间、模糊时间、事件内容、事件类型、时间精度、结束精度、心得；导出为 `.xlsx`。
+  - 新增 `assets/js/lifeexcel.js`、`java/com/voicemate/app/SpreadsheetParser.java`；`db.js` 新增 `clearLifeEventsForPersona`（仅清空人生事件、保留倒计时/正计时，写入回收站快照）。
+- **正计时桌面小部件**：
+  - 新增 `ElapsedWidgetProvider.java`、`res/layout/widget_elapsed.xml`、`res/xml/elapsed_widget_info.xml`、`widget_desc_elapsed`；`MainActivity` 提供 `pinElapsedWidget` / `syncElapsedWidgets` / `removeElapsedWidget` 桥。
+  - 使用 Chronometer 每秒实时刷新，显示标题、已进行时间与起点日期；支持创建、删除/转事件时标记已删除、App 打开/刷新时同步起点；点击小部件通过 `vm_open_entry` 打开「我的 → 时间表 → 对应正计时详情」。
+  - 正计时详情页新增「添加到桌面」；倒计时详情原有入口保留。
+- **测试**：新增 `test/v7-tests.html` 45/45 通过（独立 Tab 返回栈、跨年事件交集、Excel 智能解析/导出可再导入、覆盖导入仅清事件、正计时小部件同步与添加桥）；v2 64/64、v3 68/68、v4 92/92、v5 71/71、v6 42/42、voice-ui 17/17、API 19/19 通过。
+- **文件变更**：新增 `assets/js/lifeexcel.js`、`java/com/voicemate/app/SpreadsheetParser.java`、`java/com/voicemate/app/ElapsedWidgetProvider.java`、`res/layout/widget_elapsed.xml`、`res/xml/elapsed_widget_info.xml`；修改 `assets/js/router.js`、`assets/js/app.js`（底部 Tab 使用 openTab）、`assets/js/life.js`（年历交集/正计时小部件/返回钩子/详情打开）、`assets/js/me.js`、`assets/js/others.js`、`assets/js/settings-v2.js`（Excel 导入预览/回调/设置文件夹返回）、`assets/js/db.js`、`assets/js/lifecal.js`、`assets/js/voiceprofiles.js`、`assets/css/modules.css`、`index.html`、`java/com/voicemate/app/MainActivity.java`、`AndroidManifest.xml`（2.4.0 / 15）、`res/values/strings.xml`、`README-Android.md`。

@@ -385,8 +385,26 @@
           <div class="sf-subfolder" data-sf-subfolder="delete" data-sf-title="数据与删除" data-sf-desc="清空我的/别人/全部数据、回收站、完整备份与审计">
             <div id="settingsDataRoot"></div>
           </div>
+          <div class="sf-subfolder" data-sf-subfolder="lifeexcel" data-sf-title="时间线 Excel" data-sf-desc="智能导入 / 导出时间线与人生年历（xlsx / xls / csv）">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>时间线 / 年历智能 Excel 导入导出</h2>
+                  <p class="sub">时间线、人生事件与人生年历共用数据；导入后自动同步年历</p>
+                </div>
+              </div>
+              <p class="hint">导入支持 <b>.xlsx / .xls / .csv</b>，不强制固定模板：自动识别“左列时间、右列事件”，右列多件事按换行/逗号/顿号/分号等拆成多条事件；自动识别时间点、时间段、开始至今、模糊时间；同一时间段多件事都挂到该时间段。支持合并单元格、空单元格、表头行和常见中文时间写法。导入前会预览确认，可追加或覆盖现有时间线事件（不影响倒计时/正计时），空行与非法行会跳过并提示。</p>
+              <p class="hint">导出字段包括：时间、开始/结束时间、模糊时间、事件内容、事件类型、时间精度、结束精度、心得；导出的 .xlsx 可再次智能导入。</p>
+              <div class="row gap wrap">
+                <button type="button" class="btn ghost small" data-v2-action="import-life-excel">导入 Excel</button>
+                <button type="button" class="btn ghost small" data-v2-action="export-life-excel">导出 Excel</button>
+              </div>
+              <div id="lifeExcelStatus" class="hint"></div>
+            </section>
+          </div>
         </section>
       </div>
+      <div id="settingsModals"></div>
       <p class="footnote">声伴 VoiceMate · 纯本地静态网页，无后端服务器 · 请仅使用你本人或已获授权的声音</p>
     </section>
 
@@ -474,6 +492,7 @@
 <script src="js/extraction.js"></script>
 <script src="js/lunarcal.js"></script>
 <script src="js/lifecal.js"></script>
+<script src="js/lifeexcel.js"></script>
 <script src="js/life.js"></script>
 <script src="js/memory.js"></script>
 <script src="js/admin.js"></script>

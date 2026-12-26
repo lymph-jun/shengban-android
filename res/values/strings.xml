@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">声伴</string>
     <string name="widget_desc">桌面倒计时：显示剩余天数</string>
+    <string name="widget_desc_elapsed">桌面正计时：实时显示已进行时间</string>
 </resources>

@@ -383,3 +383,15 @@
   .sf-card-main b { font-size: 13.5px; }
 }
 .sf-folder > .card, .sf-subfolder > .card, #settingsMemoryRoot .card, #settingsDataRoot .card { margin-bottom: 0; }
+
+/* ============================================================
+   v2.4 · 年历交集 / 智能 Excel 导入导出
+   ============================================================ */
+.lm-life-entry-main .lm-life-entry-sub { font-size: 9.5px; color: var(--muted-2); line-height: 1.45; }
+.lifeexcel-overlay { z-index: 280; align-items: center; }
+.lifeexcel-dialog { max-height: 88vh; overflow-y: auto; }
+.lifeexcel-preview-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 230px; overflow-y: auto; }
+.lifeexcel-preview-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025); }
+.lifeexcel-preview-list li b { font-size: 12px; line-height: 1.4; word-break: break-word; }
+.lifeexcel-preview-list li span { font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.lifeexcel-preview-skip { padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 176, 32, 0.25); background: rgba(255, 176, 32, 0.06); color: #ffd28a; font-size: 10.5px; line-height: 1.6; word-break: break-word; }

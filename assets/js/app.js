@@ -2201,6 +2201,10 @@
     var bar = $('.tabbar'); if (!bar) return;
     bar.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-tab]') : null; if (!b) return;
+      if (window.VoiceApp2 && typeof window.VoiceApp2.openTab === 'function') {
+        window.VoiceApp2.openTab(b.dataset.tab);
+        return;
+      }
       switchTab(b.dataset.tab);
     });
   }

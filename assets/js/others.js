@@ -305,5 +305,9 @@
     });
   }
   async function refresh() { await render(); }
-  window.OthersPage = { init: init, show: show, refresh: refresh };
+  function handleBack() {
+    if (ui.deleteModal) { ui.deleteModal = false; void render(); return true; }
+    return false;
+  }
+  window.OthersPage = { init: init, show: show, refresh: refresh, handleBack: handleBack };
 })();

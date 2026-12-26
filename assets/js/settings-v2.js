@@ -9,6 +9,7 @@
   var viewRoot = null, memoryRoot = null, dataRoot = null, bound = false;
   var folderBound = false, folderHome = null, folderNav = null, folderBody = null, subIndexEl = null;
   var folderState = { folder: null, sub: null };
+  var modalsEl = null, lifeExcelPreview = null, lifeExcelBusy = false;
   var FOLDER_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
@@ -274,12 +275,175 @@
       '</section>';
 
     syncFolderView();
+    renderLifeExcelModals();
+  }
+
+  /* ---------------- 时间线 Excel 导入导出 ---------------- */
+  function setLifeExcelStatus(msg) {
+    try { var el = document.getElementById('lifeExcelStatus'); if (el) el.textContent = String(msg || ''); } catch (e) {}
+  }
+  function renderLifeExcelModals() {
+    if (!modalsEl) modalsEl = document.getElementById('settingsModals');
+    if (!modalsEl) return;
+    if (!lifeExcelPreview) { modalsEl.innerHTML = ''; return; }
+    var p = lifeExcelPreview;
+    var events = p.events || [];
+    var skipped = p.skipped || [];
+    var listHtml = events.slice(0, 20).map(function (e) {
+      var timeText = '';
+      try { timeText = window.LifeExcel ? LifeExcel.formatEntryLabel(e) : ''; } catch (err) {}
+      return '<li><b>' + esc(e.title || '') + '</b><span>' + esc(timeText) + '</span></li>';
+    }).join('');
+    var skipHtml = '';
+    if (skipped.length) {
+      skipHtml = '<div class="lifeexcel-preview-skip">跳过 ' + skipped.length + ' 行：' +
+        skipped.slice(0, 6).map(function (s) { return '第 ' + s.row + ' 行（' + s.reason + '）'; }).join('；') +
+        (skipped.length > 6 ? ' …' : '') + '</div>';
+    }
+    var moreHtml = events.length > 20 ? '<div class="lm-hint">仅预览前 20 条，共 ' + events.length + ' 条事件。</div>' : '';
+    modalsEl.innerHTML =
+      '<div class="vm2-overlay lifeexcel-overlay" role="dialog" aria-modal="true">' +
+        '<div class="vm2-dialog lifeexcel-dialog">' +
+          '<h3>确认导入时间线事件</h3>' +
+          '<p>文件：' + esc(p.name || '未命名表格') + '　·　识别到 <b>' + events.length + '</b> 条人生事件' +
+            (p.emptyRows ? '　·　空白行 ' + p.emptyRows : '') + '</p>' +
+          skipHtml +
+          (events.length ? '<ul class="lifeexcel-preview-list">' + listHtml + '</ul>' + moreHtml : '<div class="mm-empty">没有可导入的事件。</div>') +
+          '<p class="lm-hint">追加：保留现有时间线记录并新增；覆盖：仅替换现有「人生事件」，倒计时与正计时保持不变；覆盖前会自动创建可恢复快照。导入后自动同步时间线与人生年历。</p>' +
+          '<div class="vm2-dialog-actions">' +
+            '<button type="button" class="vm2-btn ghost" data-v2-action="life-import-cancel"' + (lifeExcelBusy ? ' disabled' : '') + '>取消</button>' +
+            '<button type="button" class="vm2-btn primary" data-v2-action="life-import-append"' + (lifeExcelBusy || !events.length ? ' disabled' : '') + '>追加导入</button>' +
+            '<button type="button" class="vm2-btn danger" data-v2-action="life-import-overwrite"' + (lifeExcelBusy || !events.length ? ' disabled' : '') + '>覆盖现有时间线事件</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+  async function startLifeExcelImport() {
+    if (lifeExcelBusy) return;
+    if (!window.VoiceMateNative || typeof window.VoiceMateNative.pickSpreadsheet !== 'function') {
+      VoiceUI.toast('Excel 导入仅支持在声伴 Android App 中使用', 'error'); return;
+    }
+    lifeExcelBusy = true;
+    setLifeExcelStatus('正在打开系统文件选择器…');
+    try {
+      var res = String(window.VoiceMateNative.pickSpreadsheet() || '');
+      if (res.indexOf('ERROR:') === 0) {
+        lifeExcelBusy = false;
+        setLifeExcelStatus('打开失败：' + res.slice(6));
+        VoiceUI.toast('无法打开文件选择器：' + res.slice(6), 'error');
+      }
+    } catch (err) {
+      lifeExcelBusy = false;
+      setLifeExcelStatus('打开失败：' + ((err && err.message) || err));
+      VoiceUI.toast('无法打开文件选择器', 'error');
+    }
+  }
+  async function startLifeExcelExport() {
+    if (lifeExcelBusy) return;
+    if (!window.VoiceMateNative || typeof window.VoiceMateNative.exportSpreadsheet !== 'function') {
+      VoiceUI.toast('Excel 导出仅支持在声伴 Android App 中使用', 'error'); return;
+    }
+    if (!window.LifeExcel) { VoiceUI.toast('Excel 模块未加载', 'error'); return; }
+    lifeExcelBusy = true;
+    setLifeExcelStatus('正在准备导出数据…');
+    try {
+      var rows = await LifeExcel.exportRows();
+      var d = new Date();
+      var stamp = d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+      var filename = 'VoiceMate-timeline-' + stamp + '.xlsx';
+      var res = String(window.VoiceMateNative.exportSpreadsheet(filename, JSON.stringify(rows)) || '');
+      if (res.indexOf('ERROR:') === 0) {
+        lifeExcelBusy = false;
+        setLifeExcelStatus('导出失败：' + res.slice(6));
+        VoiceUI.toast('导出失败：' + res.slice(6), 'error');
+      } else {
+        setLifeExcelStatus('正在打开系统保存选择器…');
+      }
+    } catch (err) {
+      lifeExcelBusy = false;
+      setLifeExcelStatus('导出失败：' + ((err && err.message) || err));
+      VoiceUI.toast('导出失败：' + ((err && err.message) || err), 'error');
+    }
+  }
+  async function runLifeImport(mode) {
+    if (lifeExcelBusy || !lifeExcelPreview || !window.LifeExcel) return;
+    lifeExcelBusy = true;
+    renderLifeExcelModals();
+    setLifeExcelStatus('正在导入 ' + (lifeExcelPreview.events || []).length + ' 条事件…');
+    try {
+      var result = await LifeExcel.importEvents(lifeExcelPreview.events, mode === 'overwrite' ? 'overwrite' : 'append');
+      var msg = '已导入 ' + result.imported + ' 条人生事件' + (result.deleted ? '（覆盖了 ' + result.deleted + ' 条旧事件，已创建可恢复快照）' : '') + (result.failed ? '，失败 ' + result.failed + ' 条' : '');
+      lifeExcelPreview = null;
+      lifeExcelBusy = false;
+      setLifeExcelStatus(msg);
+      VoiceUI.toast(msg, result.failed ? 'error' : 'ok');
+      await render();
+      renderLifeExcelModals();
+    } catch (err) {
+      lifeExcelBusy = false;
+      renderLifeExcelModals();
+      setLifeExcelStatus('导入失败：' + ((err && err.message) || err));
+      VoiceUI.toast('导入失败：' + ((err && err.message) || err), 'error');
+    }
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function handleNativeImportResult(payload) {
+    lifeExcelBusy = false;
+    if (!payload) { setLifeExcelStatus('导入已取消'); return; }
+    if (payload.cancelled) { setLifeExcelStatus('已取消导入'); return; }
+    if (!payload.ok) {
+      var err = payload.error || '解析失败';
+      setLifeExcelStatus(err);
+      VoiceUI.toast(err, 'error');
+      return;
+    }
+    if (!window.LifeExcel) { setLifeExcelStatus('Excel 模块未加载'); VoiceUI.toast('Excel 模块未加载', 'error'); return; }
+    var parsed = LifeExcel.parseRows(payload.rows || []);
+    if (!parsed.events.length) {
+      var skippedText = (parsed.skipped || []).slice(0, 3).map(function (s) { return '第 ' + s.row + ' 行（' + s.reason + '）'; }).join('；');
+      var msg = '没有识别到可导入的事件' + (skippedText ? '；跳过：' + skippedText : '');
+      setLifeExcelStatus(msg);
+      VoiceUI.toast(msg, 'error');
+      return;
+    }
+    lifeExcelPreview = {
+      name: payload.name || '未命名表格',
+      events: parsed.events,
+      skipped: parsed.skipped,
+      emptyRows: parsed.emptyRows,
+      totalRows: parsed.totalRows,
+      mode: parsed.mode
+    };
+    setLifeExcelStatus('识别到 ' + parsed.events.length + ' 条事件' + ((parsed.skipped || []).length ? '，跳过 ' + parsed.skipped.length + ' 行' : '') + '，请确认导入方式');
+    renderLifeExcelModals();
+  }
+  function handleNativeExportResult(payload) {
+    lifeExcelBusy = false;
+    if (!payload) { setLifeExcelStatus('导出已取消'); return; }
+    if (payload.cancelled) { setLifeExcelStatus('已取消导出'); return; }
+    if (!payload.ok) {
+      var err = payload.error || '导出失败';
+      setLifeExcelStatus(err);
+      VoiceUI.toast(err, 'error');
+      return;
+    }
+    var msg = '已导出 Excel：' + (payload.filename || '') + '（共 ' + (payload.rows || 0) + ' 行，含表头）';
+    setLifeExcelStatus(msg);
+    VoiceUI.toast(msg, 'ok');
   }
 
   async function onRootClick(e) {
     var btn = e.target.closest ? e.target.closest('[data-v2-action]') : null;
     if (!btn) return;
     var action = btn.getAttribute('data-v2-action');
+    if (action === 'import-life-excel') { void startLifeExcelImport(); return; }
+    if (action === 'export-life-excel') { void startLifeExcelExport(); return; }
+    if (action === 'life-import-cancel') {
+      if (lifeExcelBusy) return;
+      lifeExcelPreview = null; renderLifeExcelModals(); setLifeExcelStatus('已取消导入'); return;
+    }
+    if (action === 'life-import-append') { void runLifeImport('append'); return; }
+    if (action === 'life-import-overwrite') { void runLifeImport('overwrite'); return; }
     if (action === 'clear-my') {
       if (!await VoiceUI.confirm({ title: '清空我的数据？', message: '将先自动创建可恢复快照移入回收站，再清空我的时间表、记忆、声音档案与人物资料，并写入删除审计；设置/API Key/聊天记录与别人数据保留。之后可在回收站恢复。', okText: '清空我的' })) return;
       btn.disabled = true;
@@ -367,6 +531,17 @@
     folderNav = document.getElementById('settingsFolderNav');
     folderBody = document.getElementById('settingsFolderBody');
     subIndexEl = document.getElementById('settingsFolderSubIndex');
+    modalsEl = document.getElementById('settingsModals');
+    window.VoiceSpreadsheet = {
+      onImportResult: function (jsonStr) {
+        try { handleNativeImportResult(JSON.parse(jsonStr)); }
+        catch (err) { lifeExcelBusy = false; VoiceUI.toast('读取导入结果失败', 'error'); }
+      },
+      onExportResult: function (jsonStr) {
+        try { handleNativeExportResult(JSON.parse(jsonStr)); }
+        catch (err) { lifeExcelBusy = false; VoiceUI.toast('读取导出结果失败', 'error'); }
+      }
+    };
     if (!viewRoot) return;
     if (!bound) {
       bound = true;
@@ -378,5 +553,15 @@
     void render();
   }
   async function refresh() { try { await render(); } catch (e) {} }
-  window.SettingsV2 = { init: init, refresh: refresh };
+  function handleBack() {
+    if (lifeExcelPreview) {
+      if (lifeExcelBusy) return true;
+      lifeExcelPreview = null; renderLifeExcelModals(); setLifeExcelStatus('已取消导入'); return true;
+    }
+    if (!folderBody) return false;
+    if (folderState.sub) { folderState.sub = null; syncFolderView(); return true; }
+    if (folderState.folder) { renderFolderHome(); return true; }
+    return false;
+  }
+  window.SettingsV2 = { init: init, refresh: refresh, handleBack: handleBack };
 })();

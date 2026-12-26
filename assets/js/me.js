@@ -33,7 +33,10 @@
       selfId = self.id;
       void refreshOverview();
       if (current === 'timeline') {
-        await LifeModule.mount(document.getElementById('meLifeRoot'), { ownerPersonaId: selfId, scope: 'self', theme: 'scifi' });
+        // 切回原 Tab 时保留时间表内部状态（列表/详情/编辑/年历选中）；仅在未挂载时初始化
+        if (!(window.LifeModule && typeof LifeModule.isMounted === 'function' && LifeModule.isMounted(selfId, 'self'))) {
+          await LifeModule.mount(document.getElementById('meLifeRoot'), { ownerPersonaId: selfId, scope: 'self', theme: 'scifi' });
+        }
       } else if (current === 'voice') {
         // 我的声音以页面中的「当前音色 / 我的声音 / 预设音色」为准：
         // 仅把旧克隆同步到声音档案，供别人导入与声音统计；不再展示「我的声音档案」模块。

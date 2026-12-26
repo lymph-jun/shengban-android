@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -23,22 +24,32 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final int REQ_MIC = 1001;
     private static final int REQ_FILE = 1002;
+    private static final int REQ_IMPORT_SPREADSHEET = 1003;
+    private static final int REQ_EXPORT_SPREADSHEET = 1004;
 
     private WebView webView;
     private PermissionRequest pendingMicRequest;
     private ValueCallback<Uri[]> pendingFileCallback;
+    private String pendingExportRows = null;
+    private String pendingExportName = null;
+    private String pendingOpenEntryId = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try { pendingOpenEntryId = getIntent().getStringExtra("vm_open_entry"); } catch (Exception e) {}
         getWindow().setStatusBarColor(Color.parseColor("#0b0d12"));
         getWindow().setNavigationBarColor(Color.parseColor("#0b0d12"));
 
@@ -74,6 +85,11 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl().toString());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                openPendingEntryIfNeeded();
             }
         });
 
@@ -159,6 +175,62 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "ERROR:" + e.getMessage();
             }
+        }
+
+        @JavascriptInterface
+        public String pinElapsedWidget(String elapsedId, String title, String startDate) {
+            try {
+                return ElapsedWidgetProvider.pinFromBridge((Activity) ctx, elapsedId, title, startDate);
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String syncElapsedWidgets(String json) {
+            try {
+                return ElapsedWidgetProvider.syncConfigs(ctx, json) ? "OK" : "ERROR:同步失败";
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String removeElapsedWidget(String elapsedId) {
+            try {
+                ElapsedWidgetProvider.removeElapsed(ctx, elapsedId);
+                return "OK";
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String pickSpreadsheet() {
+            try {
+                return ((MainActivity) ctx).startSpreadsheetImport();
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public String exportSpreadsheet(String filename, String rowsJson) {
+            try {
+                return ((MainActivity) ctx).startSpreadsheetExport(filename, rowsJson);
+            } catch (Exception e) {
+                return "ERROR:" + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
+        public void finishApp() {
+            try {
+                final Activity act = (Activity) ctx;
+                act.runOnUiThread(new Runnable() {
+                    @Override public void run() { act.finish(); }
+                });
+            } catch (Exception e) {}
         }
 
         @JavascriptInterface
@@ -279,13 +351,213 @@ public class MainActivity extends Activity {
             ValueCallback<Uri[]> cb = pendingFileCallback;
             pendingFileCallback = null;
             cb.onReceiveValue(results);
+        } else if (requestCode == REQ_IMPORT_SPREADSHEET) {
+            final Uri uri = (resultCode == Activity.RESULT_OK && data != null) ? data.getData() : null;
+            if (uri == null) {
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("ok", false);
+                    payload.put("cancelled", true);
+                    payload.put("error", "未选择文件");
+                    callSpreadsheetCallback("onImportResult", payload);
+                } catch (Exception e) {}
+                return;
+            }
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    JSONObject payload = new JSONObject();
+                    try {
+                        String name = queryDisplayName(uri);
+                        byte[] bytes = readUriBytes(uri);
+                        String rowsJson = SpreadsheetParser.parseToJson(bytes, name);
+                        payload.put("ok", true);
+                        payload.put("name", name);
+                        payload.put("rows", new JSONArray(rowsJson));
+                    } catch (Exception e) {
+                        try {
+                            payload.put("ok", false);
+                            payload.put("error", "解析失败：" + ((e.getMessage() == null) ? "无法读取表格" : e.getMessage()));
+                        } catch (Exception ignore) {}
+                    }
+                    callSpreadsheetCallback("onImportResult", payload);
+                }
+            }).start();
+        } else if (requestCode == REQ_EXPORT_SPREADSHEET) {
+            final Uri uri = (resultCode == Activity.RESULT_OK && data != null) ? data.getData() : null;
+            final String rowsJson = pendingExportRows;
+            final String fname = pendingExportName;
+            pendingExportRows = null;
+            pendingExportName = null;
+            if (uri == null || rowsJson == null) {
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("ok", false);
+                    payload.put("cancelled", uri == null);
+                    payload.put("error", uri == null ? "已取消保存" : "没有可导出的数据");
+                    callSpreadsheetCallback("onExportResult", payload);
+                } catch (Exception e) {}
+                return;
+            }
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    JSONObject payload = new JSONObject();
+                    try {
+                        JSONArray rows = new JSONArray(rowsJson);
+                        byte[] xlsx = SpreadsheetParser.writeXlsx(rows);
+                        OutputStream os = MainActivity.this.getContentResolver().openOutputStream(uri);
+                        if (os == null) throw new Exception("无法写入目标文件");
+                        try { os.write(xlsx); os.flush(); } finally { try { os.close(); } catch (Exception ignore) {} }
+                        payload.put("ok", true);
+                        payload.put("filename", fname == null ? "VoiceMate-timeline.xlsx" : fname);
+                        payload.put("rows", rows.length());
+                    } catch (Exception e) {
+                        try {
+                            payload.put("ok", false);
+                            payload.put("error", "导出失败：" + ((e.getMessage() == null) ? "无法写入文件" : e.getMessage()));
+                        } catch (Exception ignore) {}
+                    }
+                    callSpreadsheetCallback("onExportResult", payload);
+                }
+            }).start();
         }
+    }
+
+    private String startSpreadsheetImport() {
+        if (webView == null) return "ERROR:网页未加载";
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "application/vnd.ms-excel",
+                        "text/csv", "text/comma-separated-values", "application/csv"
+                    });
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(intent, REQ_IMPORT_SPREADSHEET);
+                } catch (Exception e) {
+                    try {
+                        JSONObject p = new JSONObject();
+                        p.put("ok", false);
+                        p.put("error", "无法打开系统文件选择器：" + e.getMessage());
+                        callSpreadsheetCallback("onImportResult", p);
+                    } catch (Exception ignore) {}
+                }
+            }
+        });
+        return "OK";
+    }
+
+    private String startSpreadsheetExport(String filename, String rowsJson) {
+        if (webView == null) return "ERROR:网页未加载";
+        String safe = String.valueOf(filename == null ? "VoiceMate-timeline.xlsx" : filename).replaceAll("[^A-Za-z0-9._-]", "_");
+        if (!safe.toLowerCase().endsWith(".xlsx")) safe += ".xlsx";
+        if (!safe.startsWith("VoiceMate")) safe = "VoiceMate-" + safe;
+        pendingExportName = safe;
+        pendingExportRows = rowsJson == null ? "[]" : rowsJson;
+        final String title = safe;
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                    intent.putExtra(Intent.EXTRA_TITLE, title);
+                    startActivityForResult(intent, REQ_EXPORT_SPREADSHEET);
+                } catch (Exception e) {
+                    pendingExportName = null; pendingExportRows = null;
+                    try {
+                        JSONObject p = new JSONObject();
+                        p.put("ok", false);
+                        p.put("error", "无法打开系统保存选择器：" + e.getMessage());
+                        callSpreadsheetCallback("onExportResult", p);
+                    } catch (Exception ignore) {}
+                }
+            }
+        });
+        return "OK";
+    }
+
+    private void callSpreadsheetCallback(final String method, final JSONObject payload) {
+        final String js = "window.VoiceSpreadsheet && typeof VoiceSpreadsheet." + method + " === 'function' && VoiceSpreadsheet." + method + "(" + JSONObject.quote(payload.toString()) + ")";
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try { if (webView != null) webView.evaluateJavascript(js, null); } catch (Exception e) {}
+            }
+        });
+    }
+
+    private String queryDisplayName(Uri uri) {
+        String name = null;
+        android.database.Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) name = c.getString(idx);
+            }
+        } catch (Exception e) {
+        } finally { try { if (c != null) c.close(); } catch (Exception e) {} }
+        if (name == null || name.isEmpty()) name = uri.getLastPathSegment();
+        if (name == null || name.isEmpty()) name = "spreadsheet";
+        return name;
+    }
+
+    private byte[] readUriBytes(Uri uri) throws Exception {
+        InputStream is = getContentResolver().openInputStream(uri);
+        if (is == null) throw new Exception("无法打开文件");
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n, total = 0;
+            while ((n = is.read(buf)) > 0) {
+                total += n;
+                if (total > 60 * 1024 * 1024) throw new Exception("文件过大（超过 60MB）");
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        } finally { try { is.close(); } catch (Exception ignore) {} }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        try {
+            setIntent(intent);
+            String id = intent == null ? null : intent.getStringExtra("vm_open_entry");
+            if (id != null && !id.isEmpty()) {
+                pendingOpenEntryId = id;
+                if (webView != null) openPendingEntryIfNeeded();
+            }
+        } catch (Exception e) {}
+    }
+
+    private void openPendingEntryIfNeeded() {
+        final String id = pendingOpenEntryId;
+        if (id == null || id.isEmpty() || webView == null) return;
+        pendingOpenEntryId = null;
+        final String js = "(function(){var id=" + JSONObject.quote(id) + ";function t(){try{if(window.VoiceApp2&&typeof VoiceApp2.openLifeEntry==='function'){VoiceApp2.openLifeEntry(id);return;}}catch(e){}setTimeout(t,200);}t();})();";
+        webView.postDelayed(new Runnable() {
+            @Override public void run() {
+                try { if (webView != null) webView.evaluateJavascript(js, null); } catch (Exception e) {}
+            }
+        }, 300);
     }
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            // 始终交给网页的独立 Tab 返回栈处理；网页在根页面二次确认后调用 finishApp()
+            webView.evaluateJavascript(
+                "(function(){try{return (window.VoiceBack && window.VoiceBack()) ? 'handled' : 'exit';}catch(e){return 'exit';}})();",
+                new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String value) {
+                        if (value == null || value.indexOf("handled") < 0) finish();
+                    }
+                }
+            );
         } else {
             super.onBackPressed();
         }
@@ -301,6 +573,8 @@ public class MainActivity extends Activity {
             try { pendingFileCallback.onReceiveValue(null); } catch (Exception e) {}
             pendingFileCallback = null;
         }
+        pendingExportRows = null;
+        pendingExportName = null;
         releaseWebMedia();
         if (webView != null) {
             webView.stopLoading();
