@@ -44,7 +44,7 @@ details.help p { margin: 4px 0 8px; line-height: 1.65; }
 
 /* 只加按下反馈和页面淡入 */
 button:not(:disabled):active { transform: scale(.97); filter: brightness(1.12); }
-.view.active { animation: pageFade .18s ease both; }
+.view.active { animation: pageFade .18s ease; }
 @keyframes pageFade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 年历 10 列：12px 年份需要收窄间距 */
