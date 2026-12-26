@@ -45,13 +45,31 @@ public class MainActivity extends Activity {
     private String pendingExportRows = null;
     private String pendingExportName = null;
     private String pendingOpenEntryId = null;
+    private FrameLayout rootView = null;
+
+    void applyThemeBars(boolean light) {
+        int bg = Color.parseColor(light ? "#f4f5f9" : "#0b0d12");
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        if (webView != null) webView.setBackgroundColor(bg);
+        if (rootView != null) rootView.setBackgroundColor(bg);
+        android.view.View decor = getWindow().getDecorView();
+        int lightFlags = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int vis = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(light ? (vis | lightFlags) : (vis & ~lightFlags));
+        getSharedPreferences("vm_ui", MODE_PRIVATE).edit().putBoolean("light", light).apply();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (webView != null) webView.evaluateJavascript("window.VoiceTheme && window.VoiceTheme.apply()", null);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         try { pendingOpenEntryId = getIntent().getStringExtra("vm_open_entry"); } catch (Exception e) {}
-        getWindow().setStatusBarColor(Color.parseColor("#0b0d12"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0b0d12"));
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#0b0d12"));
@@ -60,6 +78,9 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        rootView = root;
+        // 启动时先按上次主题着色，避免闪一下深色
+        applyThemeBars(getSharedPreferences("vm_ui", MODE_PRIVATE).getBoolean("light", false));
 
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
@@ -126,9 +147,11 @@ public class MainActivity extends Activity {
                     try { pendingFileCallback.onReceiveValue(null); } catch (Exception e) {}
                 }
                 pendingFileCallback = filePathCallback;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                boolean imagesOnly = params != null && params.getAcceptTypes() != null
+                        && params.getAcceptTypes().length == 1 && "image/*".equals(params.getAcceptTypes()[0]);
+                Intent intent = new Intent(imagesOnly ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                intent.setType(imagesOnly ? "image/*" : "*/*");
                 // 允许选择音频/视频/图片/JSON 备份文件；由网页侧按 accept/后缀再次校验
                 try {
                     startActivityForResult(intent, REQ_FILE);
@@ -148,6 +171,21 @@ public class MainActivity extends Activity {
     private static class BackupBridge {
         private final Context ctx;
         BackupBridge(Context c) { this.ctx = c; }
+
+        @JavascriptInterface
+        public boolean getSystemDark() {
+            int night = ctx.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface
+        public void setThemeBars(final boolean light) {
+            final MainActivity a = (MainActivity) ctx;
+            a.runOnUiThread(new Runnable() {
+                @Override
+                public void run() { a.applyThemeBars(light); }
+            });
+        }
 
         @JavascriptInterface
         public String pinCountdownWidget(String countdownId, String title, String targetDate, String datesJson) {

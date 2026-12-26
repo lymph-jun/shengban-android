@@ -34,6 +34,21 @@
   }
   function fmtDate(s) { return s ? (TimeFmt.formatYMD(s) || '') : ''; }
 
+  function avatarInner(p) {
+    if (window.VoiceAvatar && VoiceAvatar.valid(p.avatar_url)) return '<img class="vm-avatar-img" alt="" src="' + esc(p.avatar_url) + '">';
+    return esc(Array.from(p.display_name || '?')[0] || '?');
+  }
+  function editAvatar() {
+    var p = state.persona; if (!p) return;
+    if (p.consent_confirmed !== 1) { VoiceUI.toast('授权已撤销，不能修改头像', 'error'); return; }
+    VoiceAvatar.open(p, async function (err) {
+      if (err) { VoiceUI.toast('头像保存失败：' + (err.message || err), 'error'); return; }
+      try {
+        if (window.VoiceSession && VoiceSession.getActiveTargetId() === p.id) await VoiceSession.switchTarget(p.id);
+      } catch (e) {}
+      go('/' + encodeURIComponent(p.id) + '/' + (ui.tab || 'timeline'));
+    });
+  }
   function renderHomeHtml() {
     var h = '<div class="mm-head"><div><h2>别人</h2><p class="mm-sub">他人的赛博分身 · 默认私有 · 仅保存在本机</p></div>' +
       '<button type="button" class="mm-btn primary" data-oaction="new">＋ 人物</button></div>';
@@ -43,7 +58,7 @@
         var c = state.counts[p.id] || { life: 0, mem: 0, voiceReady: 0 };
         var ok = p.consent_confirmed === 1;
         return '<button type="button" class="mm-person-card" data-oaction="open" data-id="' + esc(p.id) + '">' +
-          '<div class="mm-avatar' + (p.kind === 'other_real' ? ' real' : '') + '">' + esc(Array.from(p.display_name || '?')[0] || '?') + '</div>' +
+          '<div class="mm-avatar' + (p.kind === 'other_real' ? ' real' : '') + '">' + avatarInner(p) + '</div>' +
           '<div class="mm-person-main"><div class="mm-person-name">' + esc(p.display_name) + '</div>' +
           '<div class="mm-person-meta"><span class="mm-badge ' + (p.kind === 'other_real' ? 'real' : 'ai') + '">' + (p.kind === 'other_real' ? '真人' : 'AI 角色') + '</span>' +
           (p.relation ? '<span class="mm-relation">' + esc(p.relation) + '</span>' : '') +
@@ -89,7 +104,7 @@
     var h = '<div class="mm-subhead"><button type="button" class="mm-back" data-oaction="back">‹ 返回</button>' +
       '<div class="mm-subhead-title">人物档案</div><div class="mm-subhead-actions"></div></div>';
     h += '<div class="mm-profile-card">' +
-      '<div class="mm-profile-top"><div class="mm-avatar big' + (p.kind === 'other_real' ? ' real' : '') + '">' + esc(Array.from(p.display_name || '?')[0] || '?') + '</div>' +
+      '<div class="mm-profile-top"><button type="button" class="mm-avatar big av-edit' + (p.kind === 'other_real' ? ' real' : '') + '" data-oaction="avatar" aria-label="设置头像">' + avatarInner(p) + '</button>' +
       '<div class="mm-profile-main"><div class="mm-profile-name">' + esc(p.display_name) + '</div>' +
       '<div class="mm-person-meta"><span class="mm-badge ' + (p.kind === 'other_real' ? 'real' : 'ai') + '">' + (p.kind === 'other_real' ? '真人' : 'AI 角色') + '</span>' +
       (p.relation ? '<span class="mm-relation">' + esc(p.relation) + '</span>' : '') + '</div></div></div>' +
@@ -223,6 +238,7 @@
     if (!el) return;
     var action = el.getAttribute('data-oaction');
     if (action === 'new') { go('/new'); return; }
+    if (action === 'avatar') { editAvatar(); return; }
     if (action === 'open') { go('/' + encodeURIComponent(el.getAttribute('data-id'))); return; }
     if (action === 'back') {
       if (ui.screen === 'edit') { if (ui.id) go('/' + encodeURIComponent(ui.id) + '/timeline'); else go(''); }

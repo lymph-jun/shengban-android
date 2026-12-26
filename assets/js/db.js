@@ -501,6 +501,21 @@
       return rec;
     });
   }
+  /* 仅更新人物头像，其它字段原样保留 */
+  async function setPersonaAvatar(personaId, url) {
+    url = String(url || '');
+    if (url && !(/^data:image\//.test(url) && url.length < 200000)) throw new Error('头像图片无效或过大');
+    return withTx(['persona'], 'readwrite', async function (tx) {
+      var p = await tGet(tx, 'persona', personaId);
+      if (!p) throw new Error('人物不存在');
+      if (p.kind === 'self') throw new Error('仅支持为他人设置头像');
+      if (p.consent_confirmed !== 1) throw new Error('授权已撤销，不能修改头像');
+      p.avatar_url = url;
+      p.updated_at = nowISO();
+      await tPut(tx, 'persona', p);
+      return p;
+    });
+  }
   async function revokeConsent(personaId) {
     var now = nowISO();
     return withTx(['persona'], 'readwrite', async function (tx) {
@@ -2032,6 +2047,7 @@
   }
 
   window.VoiceDB = {
+    setPersonaAvatar: setPersonaAvatar,
     uid: uid, isYMD: isYMD,
     init: openDB, close: function () { dbPromise = null; },
     getMeta: getMeta, setMeta: setMeta, getPreferences: getPreferences, setPreferences: setPreferences, getUserId: getUserId,

@@ -143,6 +143,19 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
         return cfg.optString("targetDate", "");
     }
 
+    /** 数字保持大号，单位缩小 */
+    static CharSequence shrinkUnits(String text) {
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        if (text.length() > 0 && Character.isDigit(text.charAt(0))) {
+            for (int i = 0; i < text.length(); i++) {
+                if (!Character.isDigit(text.charAt(i))) {
+                    s.setSpan(new android.text.style.RelativeSizeSpan(0.45f), i, i + 1, 0);
+                }
+            }
+        }
+        return s;
+    }
+
     static void updateWidget(Context context, AppWidgetManager mgr, int id, JSONObject cfg) {
         try {
             String title = cfg.optString("title", "倒计时");
@@ -151,13 +164,14 @@ public class CountdownWidgetProvider extends AppWidgetProvider {
             String daysText;
             if (title.equals("倒计时已删除")) daysText = "已删除";
             else if (days == Integer.MIN_VALUE) daysText = "点击查看";
-            else if (days > 0) daysText = "剩余 " + days + " 天";
-            else if (days == 0) daysText = "当天";
+            else if (days > 0) daysText = days + " 天";
+            else if (days == 0) daysText = "就是今天";
             else daysText = "已到期";
             String dateText = target.length() >= 10 ? target.substring(0, 10).replace("-", ".") : "";
+            if (days > 0 && !title.equals("倒计时已删除")) dateText = "还有 · " + dateText;
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_countdown);
             views.setTextViewText(R.id.widget_title, title);
-            views.setTextViewText(R.id.widget_days, daysText);
+            views.setTextViewText(R.id.widget_days, shrinkUnits(daysText));
             views.setTextViewText(R.id.widget_date, dateText);
             Intent launch = new Intent(context, MainActivity.class);
             launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

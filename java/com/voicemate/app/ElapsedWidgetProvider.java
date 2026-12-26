@@ -195,7 +195,9 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
             }
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_elapsed);
             views.setTextViewText(R.id.widget_elapsed_title, title);
-            views.setTextViewText(R.id.widget_elapsed_value, value);
+            String shown = value.startsWith("已过") ? value.substring(2) : value;
+            views.setTextViewText(R.id.widget_elapsed_value, CountdownWidgetProvider.shrinkUnits(shown));
+            if (!shown.equals(value)) dateText = "已过 · " + dateText;
             views.setTextViewText(R.id.widget_elapsed_date, dateText);
             Intent launch = new Intent(context, MainActivity.class);
             launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);

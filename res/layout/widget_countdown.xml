@@ -4,8 +4,10 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center_vertical"
-    android:padding="12dp"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="9dp"
+    android:paddingBottom="9dp"
     android:background="@drawable/widget_bg">
     <TextView
         android:id="@+id/widget_title"
@@ -13,26 +15,33 @@
         android:layout_height="wrap_content"
         android:maxLines="1"
         android:ellipsize="end"
-        android:textSize="12sp"
-        android:textColor="#BFE9FF"
+        android:includeFontPadding="false"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:textColor="@color/widget_countdown"
         android:text="倒计时" />
     <TextView
         android:id="@+id/widget_days"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
         android:maxLines="1"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:textColor="#FFFFFF"
-        android:text="剩余 0 天" />
+        android:includeFontPadding="false"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="14sp"
+        android:autoSizeMaxTextSize="44sp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="@color/widget_text"
+        android:text="—" />
     <TextView
         android:id="@+id/widget_date"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:maxLines="1"
-        android:textSize="10sp"
-        android:textColor="#8EA6C8"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:textSize="11sp"
+        android:textColor="@color/widget_sub"
         android:text="" />
 </LinearLayout>

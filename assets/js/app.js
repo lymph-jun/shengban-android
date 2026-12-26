@@ -957,6 +957,11 @@
     if (activeTarget && activeTarget.displayName) return activeTarget.displayName;
     return String(state.settings.personaName || '').trim() || '小伴';
   }
+  function fillPersonaAvatar(el) {
+    var url = (activeTarget && !activeTarget.isSelf && activeTarget.avatar) || '';
+    if (window.VoiceAvatar) VoiceAvatar.fill(el, url, initialOf(displayPersonaName()));
+    else if (el) el.textContent = initialOf(displayPersonaName());
+  }
   function effectiveVoice() {
     if (activeTarget && activeTarget.voice) return activeTarget.voice;
     return getCurrentVoice();
@@ -1181,7 +1186,7 @@
     row.className = 'msg-row ' + (isUser ? 'user' : 'assistant');
     var avatar = document.createElement('div');
     avatar.className = 'msg-avatar';
-    avatar.textContent = isUser ? '我' : initialOf(displayPersonaName());
+    if (isUser) avatar.textContent = '我'; else fillPersonaAvatar(avatar);
     var body = document.createElement('div');
     body.className = 'msg-body';
     var bubble = document.createElement('div');
@@ -1224,7 +1229,7 @@
     var list = $('#chatList'); if (!list) return;
     var row = document.createElement('div');
     row.className = 'msg-row assistant typing';
-    var av = document.createElement('div'); av.className = 'msg-avatar'; av.textContent = initialOf(displayPersonaName());
+    var av = document.createElement('div'); av.className = 'msg-avatar'; fillPersonaAvatar(av);
     var body = document.createElement('div'); body.className = 'msg-body';
     var bubble = document.createElement('div'); bubble.className = 'msg-bubble';
     bubble.innerHTML = '<span></span><span></span><span></span>';
@@ -1398,7 +1403,7 @@
   function renderChatHeader() {
     var name = displayPersonaName();
     var v = effectiveVoice();
-    var av = $('#chatAvatar'); if (av) av.textContent = initialOf(name);
+    fillPersonaAvatar($('#chatAvatar'));
     var nm = $('#chatPersonaName'); if (nm) nm.textContent = name;
     var vh = $('#chatVoiceHint');
     if (vh) {
@@ -1670,8 +1675,8 @@
       var v = effectiveVoice();
       document.body.classList.add('in-call');
       var av = $('#callAvatar'), oc = $('#callOrbCore'), nm = $('#callName'), vn = $('#callVoiceName');
-      if (av) av.textContent = initialOf(personaName);
-      if (oc) oc.textContent = initialOf(personaName);
+      if (av) fillPersonaAvatar(av);
+      if (oc) fillPersonaAvatar(oc);
       if (nm) nm.textContent = personaName;
       if (vn) vn.textContent = '音色：' + (v ? v.name : '未选择');
       var cu = $('#capUser'), ca = $('#capAi'); if (cu) cu.textContent = ''; if (ca) ca.textContent = '';

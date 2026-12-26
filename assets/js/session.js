@@ -27,7 +27,7 @@
     if (prof.catchphrases) parts.push('口头禅：' + prof.catchphrases);
     if (prof.values_notes) parts.push('看重的事：' + prof.values_notes);
     var voice = (window.VoiceProfiles && VoiceProfiles.resolveForPersona) ? await VoiceProfiles.resolveForPersona(personaId) : null;
-    return { id: personaId, kind: p.kind, isSelf: false, displayName: p.display_name, desc: parts.join('；'), relation: p.relation || '', voice: voice };
+    return { id: personaId, kind: p.kind, isSelf: false, displayName: p.display_name, desc: parts.join('；'), relation: p.relation || '', avatar: p.avatar_url || '', voice: voice };
   }
 
   async function init() {

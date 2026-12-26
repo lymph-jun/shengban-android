@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="css/modules.css">
   <link rel="stylesheet" href="css/theme-scifi.css">
   <link rel="stylesheet" href="css/ui.css">
+  <link rel="stylesheet" href="css/light.css">
+  <script src="js/theme.js"></script>
 </head>
 <body>
 <div id="app">
@@ -194,6 +196,16 @@
       <div id="settingsFolderBody" class="sf-body" hidden>
         <div id="settingsFolderSubIndex" class="sf-sub-index" hidden></div>
 
+        <section class="sf-folder" data-sf-folder="appearance" data-sf-title="界面设置" data-sf-desc="浅色、深色或跟随系统">
+          <div class="card">
+            <h2>主题</h2>
+            <div class="theme-options" role="group" aria-label="主题模式">
+              <button type="button" data-theme-mode="light">浅色模式</button>
+              <button type="button" data-theme-mode="dark">深色模式</button>
+              <button type="button" data-theme-mode="system">跟随系统</button>
+            </div>
+          </div>
+        </section>
         <section class="sf-folder" data-sf-folder="api" data-sf-title="API 与模型" data-sf-desc="需要填写 API Key 的配置：语音服务、对话大模型、语音识别">
           <div class="sf-subfolder" data-sf-subfolder="voice" data-sf-title="语音服务" data-sf-desc="声音复刻、文字转语音、语速与测试合成">
             <section class="card">
@@ -479,6 +491,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/api.js"></script>
+<script src="js/avatar.js"></script>
 <script src="js/constants.js"></script>
 <script src="js/timefmt.js"></script>
 <script src="js/ui.js"></script>
