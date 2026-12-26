@@ -1869,16 +1869,14 @@
     h += '<div class="lm-life-head"><div><div class="lm-life-title">人生年历</div>' +
       '<div class="lm-life-sub">出生 ' + esc(fmtCN(cal.birthDate)) + ' · 预期寿命目标 ' + cal.lifespan + ' 岁</div></div>' +
       '<button type="button" class="lm-btn tiny ghost" data-action="open-expect">修改寿命目标</button></div>';
-    h += '<div class="lm-life-stats">' +
-      '<div class="lm-life-stat"><span class="lm-life-stat-k">已度过</span><b class="lm-life-stat-v">' + esc(cal.livedText) + '</b>' +
-      '<span class="lm-life-stat-s">' + cal.elapsedDays + ' 天 / 共 ' + cal.totalDays + ' 天</span></div>' +
-      '<div class="lm-life-stat"><span class="lm-life-stat-k">理论剩余</span><b class="lm-life-stat-v">' + esc(cal.remainingTextPct) + '</b>' +
-      '<span class="lm-life-stat-s">按实际天数估算</span></div>' +
-      '<div class="lm-life-stat"><span class="lm-life-stat-k">已度过时间</span><b class="lm-life-stat-v small">' + esc(elapsedPeriod) + '</b>' +
-      '<span class="lm-life-stat-s">按生日周年计算</span></div>' +
-      '<div class="lm-life-stat"><span class="lm-life-stat-k">估算剩余时间</span><b class="lm-life-stat-v small">' + esc(remainingPeriod) + '</b>' +
-      '<span class="lm-life-stat-s">按目标日期估算 · 非预测</span></div>' +
-      '</div>';
+    var zhSpan = function (t) { return String(t).replace(/(\d+)月/, '$1个月').replace(/(\d+)日/, '$1天'); };
+    h += '<div class="lm-life-summary">' +
+      '<div class="lm-life-pct"><b>' + esc(cal.livedText) + '</b><span>已度过</span></div>' +
+      '<div class="lm-life-bar"><i style="width:' + Math.max(0, Math.min(100, parseFloat(cal.livedText) || 0)) + '%"></i></div>' +
+      '<div class="lm-life-split">' +
+      '<div><span>已度过</span><b>' + esc(zhSpan(elapsedPeriod)) + '</b><small>' + cal.elapsedDays + ' 天</small></div>' +
+      '<div><span>剩余（估算）</span><b>' + esc(zhSpan(remainingPeriod)) + '</b><small>' + Math.max(0, cal.totalDays - cal.elapsedDays) + ' 天</small></div>' +
+      '</div></div>';
     h += '<div class="lm-life-progress-list">' +
       '<div class="lm-life-progress"><div class="lm-life-progress-top"><span>年度进度 · ' + cal.year + ' 年</span><b>' + esc(cal.yearPctText) + '</b></div>' +
       '<div class="lm-life-track"><i style="width:' + Math.max(0, Math.min(100, cal.yearPct)).toFixed(2) + '%"></i></div>' +

@@ -1,0 +1,20 @@
+/* 年历：图例与方格共用一套颜色；在 light.css 之后加载 */
+html { --yc-past: #4b3d99; --yc-past-ink: #f1edff; --yc-now: #63e6ff; --yc-now-ink: #05232b; --yc-next: rgba(255,255,255,.05); --yc-next-line: rgba(255,255,255,.14); --yc-pick: #b7a9ff; }
+html[data-theme="light"] { --yc-past: #d8cfff; --yc-past-ink: #2c2068; --yc-now: #22c3e0; --yc-now-ink: #04222a; --yc-next: #ffffff; --yc-next-line: #d5d8e3; --yc-pick: #5b45c4; }
+html[data-theme] .lm-scifi .lm-life-card .lm-life-cell.past, html[data-theme] .lm-scifi .lm-life-card .lm-life-legend i.past { background: var(--yc-past); border: 1px solid var(--yc-past); color: var(--yc-past-ink); box-shadow: none; }
+html[data-theme] .lm-scifi .lm-life-card .lm-life-cell.current, html[data-theme] .lm-scifi .lm-life-card .lm-life-legend i.current { background: var(--yc-now); border: 1px solid var(--yc-now); color: var(--yc-now-ink); box-shadow: none; font-weight: 700; }
+html[data-theme] .lm-scifi .lm-life-card .lm-life-cell.future, html[data-theme] .lm-scifi .lm-life-card .lm-life-legend i.future { background: var(--yc-next); border: 1px solid var(--yc-next-line); box-shadow: none; }
+.lm-life-cell .lm-life-year, .lm-life-cell .lm-life-age { color: inherit; }
+/* 选中框：单色细框；当前年不再叠加外框 */
+html[data-theme] .lm-scifi .lm-life-card .lm-life-cell.selected { outline: 2px solid var(--yc-pick); outline-offset: 0; }
+html[data-theme] .lm-scifi .lm-life-card .lm-life-cell.current.selected { outline: none; }
+/* 合并后的总览卡 */
+.lm-life-summary { margin: 10px 0; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-card); }
+.lm-life-pct { display: flex; align-items: baseline; gap: 8px; }
+.lm-life-pct b { font-size: 30px; line-height: 1.2; }
+.lm-life-pct span, .lm-life-split span, .lm-life-split small { font-size: 12px; color: var(--muted); }
+.lm-life-bar { height: 8px; margin: 8px 0 12px; border-radius: 4px; background: var(--yc-next-line); overflow: hidden; }
+.lm-life-bar i { display: block; height: 100%; background: #7c5cff; }
+.lm-life-split { display: flex; gap: 12px; }
+.lm-life-split > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lm-life-split b { font-size: 15px; }
