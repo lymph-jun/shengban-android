@@ -1242,16 +1242,23 @@
     if (send) { send.disabled = !!b; send.textContent = b ? '…' : '发送'; }
     if (mic) mic.disabled = !!b;
     if (clear) clear.disabled = !!b;
+    var target = $('#chatTargetSelect'); if (target) target.disabled = !!b;
+  }
+  function currentTargetId() {
+    return (window.VoiceSession && VoiceSession.getActiveTargetId) ? VoiceSession.getActiveTargetId() : null;
   }
 
   async function submitChatText(raw) {
     var text = String(raw == null ? '' : raw).trim();
     if (!text || chatBusy) return;
+    if (window.VoiceSession && VoiceSession.isSwitching && VoiceSession.isSwitching()) { toast('正在切换对话对象，请稍后再发'); return; }
     var s = state.settings;
     if (!llmKeyEffective()) { toast('请先在「设置」填写大模型 API Key', 'error'); switchTab('settings'); return; }
     if (!String(s.llmBase || '').trim() || !String(s.llmModel || '').trim()) { toast('请先在「设置」填写大模型接口地址和模型名', 'error'); switchTab('settings'); return; }
     chatBusy = true;
     setChatBusyUI(true);
+    // 回复期间禁止手动切换；若对象仍被动改变（删除/撤销授权），丢弃本次回复
+    var sendTargetId = currentTargetId();
     appendMessage('user', text);
     renderMessages();
     showTyping();
@@ -1266,6 +1273,7 @@
           ctxText = (ctxRes && ctxRes.text) || '';
         }
       } catch (e) { ctxText = ''; }
+      if (currentTargetId() !== sendTargetId) return;
       var reply = await API.chat({
         baseUrl: s.llmBase,
         apiKey: llmKeyEffective(),
@@ -1273,11 +1281,13 @@
         messages: buildLlmMessages(ctxText),
         temperature: 0.8
       });
+      if (currentTargetId() !== sendTargetId) { toast('对话对象已变更，本次回复已丢弃'); return; }
       var botMsg = appendMessage('assistant', reply);
       renderMessages();
       if (s.autoSpeak && effectiveVoice()) void speakInChat(botMsg);
     } catch (err) {
       renderMessages();
+      if (currentTargetId() !== sendTargetId) return;
       showChatError('回复失败：' + ((err && err.message) || err));
     } finally {
       chatBusy = false;
@@ -1397,6 +1407,7 @@
 
   function sendFromInput() {
     if (chatBusy) return;
+    if (window.VoiceSession && VoiceSession.isSwitching && VoiceSession.isSwitching()) return;
     var input = $('#chatInput'); if (!input) return;
     var text = input.value.trim(); if (!text) return;
     input.value = '';
@@ -2343,6 +2354,7 @@
     window.__vmReleaseMedia = releaseAllMedia;
     try {
       window.VoiceMateBridge = {
+        isChatBusy: function () { return chatBusy; },
         getLlmConfig: function () {
           return {
             baseUrl: String(state.settings.llmBase || ''),

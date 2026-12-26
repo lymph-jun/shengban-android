@@ -25,6 +25,9 @@ import java.util.Map;
 public class ElapsedWidgetProvider extends AppWidgetProvider {
     static final String PREFS = "voicemate_elapsed_widgets";
     static final String KEY_PENDING = "elapsed_pending_widgets";
+    static final String ACTION_PINNED = "com.voicemate.app.ELAPSED_WIDGET_PINNED";
+    static final String EXTRA_CFG = "vm_widget_cfg";
+    static final long PENDING_TTL_MS = 2 * 60 * 1000L;
     static final String KEY_WIDGET_PREFIX = "elapsed_widget_";
     static final int PENDING_REQUEST_BASE = 1000000;
     static final String ACTION_REFRESH = "com.voicemate.app.ELAPSED_WIDGET_REFRESH";
@@ -46,23 +49,19 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
         try { sp.edit().putString(KEY_WIDGET_PREFIX + id, cfg.toString()).apply(); }
         catch (Exception e) {}
     }
-    static void queuePending(Context ctx, String elapsedId, String title, String startDate) {
+    /** 只保留最后一次添加请求：系统弹窗点取消没有回调，不能排队 */
+    static JSONObject savePending(Context ctx, String elapsedId, String title, String startDate) {
+        JSONObject cfg = new JSONObject();
         try {
-            SharedPreferences sp = prefs(ctx);
-            JSONArray arr = readPending(sp);
-            JSONObject cfg = new JSONObject();
             cfg.put("elapsedId", elapsedId == null ? "" : elapsedId);
             cfg.put("title", title == null ? "正计时" : title);
             cfg.put("startDate", startDate == null ? "" : startDate);
-            JSONArray next = new JSONArray();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o != null && !cfg.optString("elapsedId").equals(o.optString("elapsedId"))) next.put(o);
-            }
-            next.put(cfg);
-            sp.edit().putString(KEY_PENDING, next.toString()).apply();
+            cfg.put("requestedAt", System.currentTimeMillis());
+            prefs(ctx).edit().putString(KEY_PENDING, new JSONArray().put(cfg).toString()).apply();
         } catch (Exception e) {}
+        return cfg;
     }
+
     static void removePending(Context ctx, String elapsedId) {
         try {
             SharedPreferences sp = prefs(ctx);
@@ -75,17 +74,15 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
             sp.edit().putString(KEY_PENDING, next.toString()).apply();
         } catch (Exception e) {}
     }
+    /** 仅兜底（桌面未触发成功回调时）：过期请求丢弃 */
     static JSONObject popPending(SharedPreferences sp) {
         JSONArray arr = readPending(sp);
         if (arr.length() == 0) return null;
-        JSONObject first = arr.optJSONObject(0);
-        JSONArray rest = new JSONArray();
-        for (int i = 1; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o != null) rest.put(o);
-        }
-        sp.edit().putString(KEY_PENDING, rest.toString()).apply();
-        return first;
+        JSONObject last = arr.optJSONObject(arr.length() - 1);
+        sp.edit().remove(KEY_PENDING).apply();
+        if (last == null) return null;
+        long age = System.currentTimeMillis() - last.optLong("requestedAt", 0);
+        return (age >= 0 && age <= PENDING_TTL_MS) ? last : null;
     }
 
     static String pinFromBridge(Activity activity, String elapsedId, String title, String startDate) {
@@ -96,14 +93,22 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
                 return "ERROR:当前桌面不支持一键添加小部件，请长按桌面空白处→小部件→声伴正计时";
             }
             final Context appCtx = activity.getApplicationContext();
-            queuePending(appCtx, elapsedId, title, startDate);
+            final JSONObject request = savePending(appCtx, elapsedId, title, startDate);
             final String eid = elapsedId == null ? "" : elapsedId;
             activity.runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
                         AppWidgetManager m = AppWidgetManager.getInstance(appCtx);
                         ComponentName cn = new ComponentName(appCtx, ElapsedWidgetProvider.class);
-                        boolean ok = m.requestPinAppWidget(cn, null, null);
+                        Intent done = new Intent(appCtx, ElapsedWidgetProvider.class);
+                        done.setAction(ACTION_PINNED);
+                        done.putExtra(EXTRA_CFG, request.toString());
+                        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                        // 系统需要写入 EXTRA_APPWIDGET_ID，API 31+ 必须为 mutable（FLAG_MUTABLE）
+                        if (Build.VERSION.SDK_INT >= 31) piFlags |= 0x02000000;
+                        PendingIntent callback = PendingIntent.getBroadcast(appCtx,
+                                (int) (System.currentTimeMillis() & 0x7fffffff), done, piFlags);
+                        boolean ok = m.requestPinAppWidget(cn, null, callback);
                         if (!ok) removePending(appCtx, eid);
                     } catch (Exception e) {
                         removePending(appCtx, eid);
@@ -206,8 +211,26 @@ public class ElapsedWidgetProvider extends AppWidgetProvider {
         } catch (Exception e) {}
     }
 
+    /** 用户在系统弹窗确认后：按实际 widgetId 绑定本次请求的内容 */
+    static void bindPinned(Context context, Intent intent) {
+        try {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            String raw = intent.getStringExtra(EXTRA_CFG);
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID || raw == null) return;
+            JSONObject cfg = new JSONObject(raw);
+            SharedPreferences sp = prefs(context);
+            saveConfig(sp, id, cfg);
+            sp.edit().remove(KEY_PENDING).apply();
+            updateWidget(context, AppWidgetManager.getInstance(context), id, cfg);
+        } catch (Exception e) {}
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent != null && ACTION_PINNED.equals(intent.getAction())) {
+            bindPinned(context, intent);
+            return;
+        }
         if (intent != null && ACTION_REFRESH.equals(intent.getAction())) {
             refreshAll(context);
             return;

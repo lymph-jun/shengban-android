@@ -150,9 +150,9 @@ public class MainActivity extends Activity {
         BackupBridge(Context c) { this.ctx = c; }
 
         @JavascriptInterface
-        public String pinCountdownWidget(String countdownId, String title, String targetDate) {
+        public String pinCountdownWidget(String countdownId, String title, String targetDate, String datesJson) {
             try {
-                return CountdownWidgetProvider.pinFromBridge((Activity) ctx, countdownId, title, targetDate);
+                return CountdownWidgetProvider.pinFromBridge((Activity) ctx, countdownId, title, targetDate, datesJson);
             } catch (Exception e) {
                 return "ERROR:" + e.getMessage();
             }

@@ -10,7 +10,7 @@
   var API = window.VoiceAPI;
   var MIN_CONFIDENCE = 0.75;
   var COOLDOWN_MS = 60000;
-  var lastAuto = {}, lastUserCount = {}, timers = {}, running = {};
+  var lastAuto = {}, lastSeenUserId = {}, timers = {}, running = {};
 
   function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
   function normMatch(s) { return norm(s).replace(/\s+/g, ''); }
@@ -138,10 +138,13 @@
           var now = Date.now();
           if (lastAuto[targetId] && now - lastAuto[targetId] < COOLDOWN_MS) return;
           var msgs = await VoiceDB.listChatMessages(targetId);
-          var userCount = (msgs || []).filter(function (m) { return m.role === 'user'; }).length;
-          if (userCount < 2) return;
-          if (lastUserCount[targetId] !== undefined && userCount - lastUserCount[targetId] < 2) return;
-          lastUserCount[targetId] = userCount;
+          var userIds = (msgs || []).filter(function (m) { return m.role === 'user'; }).map(function (m) { return m.id; });
+          if (userIds.length < 2) return;
+          // 按消息 ID 计算新消息数：清空聊天或 200 条裁剪后仍然有效（找不到旧 ID 则全部算新）
+          var newCount = userIds.length - 1 - userIds.indexOf(lastSeenUserId[targetId]);
+          if (userIds.indexOf(lastSeenUserId[targetId]) < 0) newCount = userIds.length;
+          if (newCount < 2) return;
+          lastSeenUserId[targetId] = userIds[userIds.length - 1];
           lastAuto[targetId] = now;
           await runExtraction(targetId, msgs, { auto: true });
         } catch (e) {}

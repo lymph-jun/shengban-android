@@ -56,7 +56,7 @@
     if (b.applyTarget) b.applyTarget(info);
   }
 
-  async function switchTarget(id) {
+  async function switchTarget(id, opts) {
     if (!id) return null;
     if (switching) return null;
     var b = bridge(); if (!b) throw new Error('应用未就绪');
@@ -67,6 +67,8 @@
       if (b.applyTarget) b.applyTarget(info);
       return info;
     }
+    // 等待回复时不允许手动切换；force 仅用于对象被删除/撤销授权后的回退
+    if (!(opts && opts.force) && b.isChatBusy && b.isChatBusy()) throw new Error('正在回复中，请等回复完成后再切换');
     switching = true;
     try {
       if (activeTargetId) {
@@ -123,7 +125,7 @@
     try {
       if (activeTargetId === personaId) {
         var sid = selfId || ((await VoiceDB.getSelfPersona()) || {}).id;
-        if (sid) await switchTarget(sid);
+        if (sid) await switchTarget(sid, { force: true });
       } else if (!activeTargetId) {
         var sp = await VoiceDB.getSelfPersona(); if (sp) { selfId = sp.id; await refreshTarget(); }
       }
@@ -136,6 +138,7 @@
     onMessagesChanged: onMessagesChanged, onPersonaChanged: onPersonaChanged,
     getActiveTargetId: function () { return activeTargetId; },
     getActiveTarget: function () { return activeInfo; },
-    getSelfId: function () { return selfId; }
+    getSelfId: function () { return selfId; },
+    isSwitching: function () { return switching; }
   };
 })();

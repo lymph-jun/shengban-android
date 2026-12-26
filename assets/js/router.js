@@ -85,7 +85,7 @@
       var valid = active === self.id || others.some(function (p) { return p.id === active && p.consent_confirmed === 1; });
       if (!valid) {
         active = self.id;
-        if (window.VoiceSession && VoiceSession.switchTarget) { try { await VoiceSession.switchTarget(active); } catch (e) {} }
+        if (window.VoiceSession && VoiceSession.switchTarget) { try { await VoiceSession.switchTarget(active, { force: true }); } catch (e) {} }
         else await VoiceDB.setPreferences({ activePersonaId: active });
       }
       var html = '<option value="' + esc(self.id) + '">我的分身</option>' +

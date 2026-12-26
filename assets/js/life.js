@@ -325,13 +325,33 @@
     p = Math.max(0, Math.min(1, p));
     return Math.round((1 - p) * 100);
   }
+  /* 重复倒计时：预先算好未来的目标日，小部件在 App 未打开时也能自动跳到下一次 */
+  function addOneDay(ymd) {
+    var p = parseYMD(ymd); if (!p) return null;
+    return new Date(Date.UTC(p.y, p.m - 1, p.d + 1)).toISOString().slice(0, 10);
+  }
+  function upcomingTargets(e) {
+    var out = [];
+    if (!e || e.entry_type !== 'countdown' || !e.repeat_yearly) return out;
+    var lunar = e.calendar_type === 'lunar';
+    var from = todayStr();
+    for (var i = 0; i < 30 && from; i++) {
+      var date = null;
+      if (lunar) { var nl = lunarNextForEntry(e, from); date = nl && nl.solar; }
+      else if (parseYMD(e.target_date)) { var ns = TimeFmt.nextYearly(e.target_date, from); date = ns && ns.date; }
+      if (!date) break;
+      out.push(date);
+      from = addOneDay(date);
+    }
+    return out;
+  }
   function syncDesktopWidgets() {
     try {
       var countArr = [], elapsedArr = [];
       (state.entries || []).forEach(function (e) {
         if (e.entry_type === 'countdown') {
           var info = countdownInfo(e); if (!info) return;
-          countArr.push({ id: e.id, title: e.title || '倒计时', targetDate: info.targetDate });
+          countArr.push({ id: e.id, title: e.title || '倒计时', targetDate: info.targetDate, dates: upcomingTargets(e) });
         } else if (e.entry_type === 'elapsed' && parseYMD(e.occurred_at)) {
           elapsedArr.push({ id: e.id, title: e.title || '正计时', startDate: e.occurred_at });
         }
@@ -357,7 +377,7 @@
         toast('桌面小部件仅支持在声伴 App 中使用', 'error'); return;
       }
       try {
-        var res = String(window.VoiceMateNative.pinCountdownWidget(e.id, e.title || '倒计时', info.targetDate) || '');
+        var res = String(window.VoiceMateNative.pinCountdownWidget(e.id, e.title || '倒计时', info.targetDate, JSON.stringify(upcomingTargets(e))) || '');
         if (res.indexOf('OK') === 0) toast('请在系统弹窗中确认把「' + (e.title || '倒计时') + '」添加到桌面', 'ok');
         else toast(res.indexOf('ERROR:') === 0 ? res.slice(6) : '添加桌面小部件失败', 'error');
       } catch (err) { toast('添加桌面小部件失败：' + ((err && err.message) || err), 'error'); }
