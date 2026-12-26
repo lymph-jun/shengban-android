@@ -1962,7 +1962,7 @@
       }
     } catch (e) { legacyBase = null; }
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.4.2', exportedAt: now,
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.4.3', exportedAt: now,
       note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；录音音频不落盘；请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
       stores: stores, legacyBase: legacyBase, userId: userId

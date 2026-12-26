@@ -1878,9 +1878,9 @@
     gridYears.forEach(function (y) {
       var stateCls = y.state === 'current' ? 'current' : y.state === 'past' ? 'past' : 'future';
       var selCls = selectedAge === y.age ? ' selected' : '';
-      var label = '第 ' + (y.age + 1) + ' 年 · ' + y.year + ' 年，' + fmtCN(y.start) + ' 至 ' + fmtCN(y.end) + '，' + (counts[y.age] || 0) + ' 条记录' + (y.state === 'current' ? '，当前正在经历' : '');
+      var label = '年龄 ' + y.age + ' 岁 · ' + y.year + ' 年（第 ' + (y.age + 1) + ' 年），' + fmtCN(y.start) + ' 至 ' + fmtCN(y.end) + '，' + (counts[y.age] || 0) + ' 条记录' + (y.state === 'current' ? '，当前正在经历' : '');
       h += '<button type="button" class="lm-life-cell ' + stateCls + selCls + '" data-action="life-year" data-age="' + y.age + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
-        '<span class="lm-life-year-main">' + y.year + '</span>' +
+        '<span class="lm-life-age">' + y.age + '</span><span class="lm-life-year">' + y.year + '</span>' +
         ((counts[y.age] || 0) > 0 ? '<i class="lm-life-dot"></i>' : '') + '</button>';
     });
     h += '</div>';

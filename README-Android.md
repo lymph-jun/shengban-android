@@ -1,6 +1,6 @@
 # 声伴 VoiceMate · Android 工程说明
 
-本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.2 / versionCode 17）的完整源码。
+本目录是「声伴」Android 应用（包名 `com.voicemate.app`，版本 2.4.3 / versionCode 18）的完整源码。
 它是一个**内嵌 WebView 的 Android 应用**：界面与逻辑在 `assets/` 中（`index.html`、`css/`、`js/`），
 安装后从桌面图标独立运行，无需浏览器（只有调用语音/大模型 API 时才联网）。
 
@@ -323,3 +323,11 @@ bash build.sh                                  # 产出 ./VoiceMate.apk
   - `lifecal.js` 新增 `calendarYearRange()`；生日周年/预期寿命/已度过百分比等统计仍按实际生日天数计算，不受公历年格影响。
 - **测试**：新增 `test/v8-tests.html` 15/15 通过（截图场景 2001-10-01 出生：2018 不含 2019.9 上大学、2019 含上大学、2026 当前高亮、面板日期范围与格子年份一致）；v7 45/45 通过。
 - **文件变更**：修改 `assets/js/lifecal.js`（calendarYearRange）、`assets/js/life.js`（公历年格/面板/网格显示）、`assets/css/modules.css`（格子年份样式）、`AndroidManifest.xml`（2.4.2 / 17）、`assets/js/db.js`（备份 appVersion 2.4.2）、`README-Android.md`。
+
+## v2.4.3（恢复年历格子两行：大字年龄 + 小字公历年，2026-12-26）
+
+- 年历格子保留公历年归属逻辑（每格 1 月 1 日–12 月 31 日，事件按与公历年的区间交集归属，格子年份与下方记录时间段年份一致）。
+- 恢复每格两行布局：第一行大字为年龄（从 0 开始，公历年份 − 出生年份，例如 2001→0、2002→1……2080→79）；第二行小字为公历年份（2001、2002…2080）。
+- 无障碍标签同步包含年龄与公历年份/日期范围；面板仍显示「YYYY 年 · 第 N 年」与 1 月 1 日至 12 月 31 日。
+- **测试**：v8 17/17（含首格 0/2001、末格 79/2080、截图场景格子年龄 17/2018、当前 25/2026）、v7 45/45、v5 71/71、v6 42/42 通过。
+- **文件变更**：修改 `assets/js/life.js`（恢复两行格子）、`assets/css/modules.css`（移除仅年份大字样式，恢复年龄大字+年份小字）、`AndroidManifest.xml`（2.4.3 / 18）、`assets/js/db.js`（备份 appVersion 2.4.3）、`README-Android.md`。
