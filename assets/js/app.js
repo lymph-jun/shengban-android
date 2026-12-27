@@ -1257,6 +1257,15 @@
     if (mic) mic.disabled = !!b;
     if (clear) clear.disabled = !!b;
     var target = $('#chatTargetSelect'); if (target) target.disabled = !!b;
+    var callBtn = $('#callBtn'); if (callBtn) callBtn.disabled = !!b;
+  }
+  var chatAbort = null;
+  function showCancel() {
+    var send = $('#sendBtn'); if (send) { send.disabled = false; send.textContent = '取消'; }
+  }
+  function cancelChat() {
+    if (!chatAbort) return false;
+    chatAbort.abort(); return true;
   }
   function currentTargetId() {
     return (window.VoiceSession && VoiceSession.getActiveTargetId) ? VoiceSession.getActiveTargetId() : null;
@@ -1271,6 +1280,8 @@
     if (!String(s.llmBase || '').trim() || !String(s.llmModel || '').trim()) { toast('请先在「设置」填写大模型接口地址和模型名', 'error'); switchTab('settings'); return; }
     chatBusy = true;
     setChatBusyUI(true);
+    var abort = chatAbort = new AbortController();
+    showCancel();
     // 回复期间禁止手动切换；若对象仍被动改变（删除/撤销授权），丢弃本次回复
     var sendTargetId = currentTargetId();
     appendMessage('user', text);
@@ -1288,7 +1299,9 @@
         }
       } catch (e) { ctxText = ''; }
       if (currentTargetId() !== sendTargetId) return;
+      if (abort.signal.aborted) { renderMessages(); toast('已取消'); return; }
       var reply = await API.chat({
+        signal: abort.signal,
         baseUrl: s.llmBase,
         apiKey: llmKeyEffective(),
         model: s.llmModel.trim(),
@@ -1302,8 +1315,10 @@
     } catch (err) {
       renderMessages();
       if (currentTargetId() !== sendTargetId) return;
+      if (err && err.cancelled) { toast('已取消'); return; }
       showChatError('回复失败：' + ((err && err.message) || err));
     } finally {
+      chatAbort = null;
       chatBusy = false;
       setChatBusyUI(false);
     }
@@ -1647,6 +1662,7 @@
 
   async function startCall() {
     if (call.active || call.starting) return;
+    if (chatBusy) { toast('请等当前回复完成后再通话'); return; }
     call.starting = true;
     try {
       var stream;
@@ -2250,7 +2266,7 @@
   }
 
   function bindChat() {
-    var send = $('#sendBtn'); if (send) send.addEventListener('click', sendFromInput);
+    var send = $('#sendBtn'); if (send) send.addEventListener('click', function () { if (!cancelChat()) sendFromInput(); });
     var input = $('#chatInput');
     if (input) input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendFromInput(); }

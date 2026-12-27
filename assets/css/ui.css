@@ -99,3 +99,5 @@ button.av-edit { border: 0; padding: 0; cursor: pointer; color: #fff; position: 
 .pe-ai small { color: var(--muted); font-size: 12px; }
 .pe-list { display: flex; flex-direction: column; gap: 8px; }
 .pe-item { min-height: 44px; text-align: left; padding: 0 14px; border-radius: var(--r-ctl); border: 1px solid var(--line-strong); background: var(--input); color: var(--text); font-size: 15px; }
+
+.call-pill:disabled { opacity: .45; }

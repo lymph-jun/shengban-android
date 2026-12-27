@@ -191,8 +191,26 @@
     var timer = null;
     if (ctrl) timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 60000);
     var opts = Object.assign({}, options || {});
-    if (ctrl) opts.signal = ctrl.signal;
-    return fetch(url, opts).catch(function (err) {
+    var outer = opts.signal, cancelled = false;
+    delete opts.signal;
+    if (ctrl) {
+      opts.signal = ctrl.signal;
+      if (outer) {
+        if (outer.aborted) { cancelled = true; ctrl.abort(); }
+        else outer.addEventListener('abort', function () { cancelled = true; ctrl.abort(); });
+      }
+    }
+    function done() { if (timer) clearTimeout(timer); }
+    return fetch(url, opts).then(function (res) {
+      // 读完响应体才算结束，超时同样覆盖“只回了响应头就卡住”的情况
+      return res.arrayBuffer().then(function (buf) {
+        done();
+        var empty = res.status === 204 || res.status === 205 || res.status === 304;
+        return new Response(empty ? null : buf, { status: res.status, statusText: res.statusText, headers: res.headers });
+      });
+    }).catch(function (err) {
+      done();
+      if (cancelled) { var c = new VoiceApiError('已取消', { provider: provider }); c.cancelled = true; throw c; }
       if (err && err.name === 'AbortError') {
         throw new VoiceApiError('请求超时：服务器太久没有响应，请检查网络后重试。', { provider: provider, detail: err.message });
       }
@@ -202,12 +220,6 @@
         '网络请求失败：无法连接 ' + host + '。请检查网络、接口地址是否正确，以及该服务是否允许浏览器跨域（CORS）。',
         { provider: provider, detail: err && err.message }
       );
-    }).then(function (res) {
-      if (timer) clearTimeout(timer);
-      return res;
-    }, function (err) {
-      if (timer) clearTimeout(timer);
-      throw err;
     });
   }
 
@@ -569,7 +581,8 @@
     return rawFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: args.signal
     }, 'llm', 90000).then(function (res) {
       return res.text().then(function (raw) {
         var data = parseJsonSafe(raw);

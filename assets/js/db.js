@@ -1471,6 +1471,15 @@
     }
     return copy;
   }
+  var VM_ENDPOINT_FIELDS = ['llmBase', 'sttBase'];
+  /* 有本机 Key 时保留本机接口地址，避免外来备份把 Key 发到别的服务器 */
+  function vmKeepLocalEndpoints(incoming, local) {
+    if (!local || !VM_BACKUP_KEY_FIELDS.some(function (k) { return !!local[k]; })) return incoming;
+    VM_ENDPOINT_FIELDS.forEach(function (k) {
+      if (local[k] !== undefined) incoming[k] = local[k]; else delete incoming[k];
+    });
+    return incoming;
+  }
   function vmMergeBaseForRestore(raw) {
     try {
       var snap = JSON.parse(raw);
@@ -1480,6 +1489,7 @@
         VM_BACKUP_KEY_FIELDS.forEach(function (k) {
           if ((snap.settings[k] === undefined || snap.settings[k] === null || snap.settings[k] === '') && cur.settings[k]) snap.settings[k] = cur.settings[k];
         });
+        vmKeepLocalEndpoints(snap.settings, cur.settings);
       }
       return JSON.stringify(snap);
     } catch (e) { return raw; }
@@ -1983,7 +1993,7 @@
     var counts = {};
     VM_ALL_STORES.forEach(function (s) { counts[s] = (stores[s] || []).length; });
     return {
-      app: 'VoiceMate', backupVersion: 1, appVersion: '2.6.0', formatRevision: 2, exportedAt: now,
+      app: 'VoiceMate', backupVersion: 1, appVersion: '2.6.1', formatRevision: 2, exportedAt: now,
       uiPrefs: uiPrefs, counts: counts, checksum: vmChecksum(stores, legacyBase),
       note: '完整备份包含本机人物、时间表、记忆、共同经历关联、声音档案元数据、聊天记录、回收站快照、审计与偏好；不包含任何 API Key / Token；应用不保存录音原始音频，故备份中没有音频文件；克隆音色保存在服务商账号中，恢复后需填写同一账号的 Key 才能使用。请妥善保管本备份文件。',
       keyFieldsExcluded: VM_BACKUP_KEY_FIELDS,
@@ -2069,7 +2079,7 @@
     if (backup.legacyBase && typeof backup.legacyBase === 'object') {
       var lb = backup.legacyBase;
       var newBase = {
-        settings: Object.assign({}, lb.settings || {}, keptKeys),
+        settings: vmKeepLocalEndpoints(Object.assign({}, lb.settings || {}, keptKeys), currentBase && currentBase.settings),
         voices: Array.isArray(lb.voices) ? lb.voices : [],
         currentVoiceId: lb.currentVoiceId || null,
         messages: []

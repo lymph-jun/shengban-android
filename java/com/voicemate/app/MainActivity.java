@@ -94,7 +94,9 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setSupportMultipleWindows(false);
         webView.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        WebView.setWebContentsDebuggingEnabled(true);
+        // 只在调试构建开启远程调试，正式包关闭
+        WebView.setWebContentsDebuggingEnabled(
+                (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         webView.addJavascriptInterface(new BackupBridge(this), "VoiceMateNative");
 
         webView.setWebViewClient(new WebViewClient() {
@@ -125,11 +127,11 @@ public class MainActivity extends Activity {
                             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsAudio = true;
                         }
                         if (!wantsAudio) {
-                            request.grant(request.getResources());
+                            request.deny();
                             return;
                         }
                         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            request.grant(request.getResources());
+                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                         } else {
                             if (pendingMicRequest != null) {
                                 try { pendingMicRequest.deny(); } catch (Exception e) {}
@@ -365,7 +367,7 @@ public class MainActivity extends Activity {
             PermissionRequest req = pendingMicRequest;
             pendingMicRequest = null;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                req.grant(req.getResources());
+                req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
             } else {
                 req.deny();
             }

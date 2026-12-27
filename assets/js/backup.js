@@ -55,6 +55,16 @@
       Object.keys(labels).forEach(function (k) { if (Array.isArray(st[k]) && st[k].length) counts.push(labels[k] + ' ' + st[k].length); });
       var msg = '备份导出时间：' + fmtTime(obj.exportedAt) + '\n内容：' + (counts.length ? counts.join(' · ') : '空备份') + '\n\n导入后会替换当前本机的全部数据；导入前会自动为当前数据创建一份可恢复快照（在回收站可恢复）。备份不包含 API Key/Token，本机当前已填写的 Key 会保留。';
       msg += '\n\n备份不含录音音频；克隆音色需填写原服务商账号的 Key 才能使用。';
+      // 接口地址决定 Key 发往哪里，与本机不同就明确告知
+      var cur = {}; try { cur = JSON.parse(localStorage.getItem(window.VoiceConst.BASE_KEY) || '{}').settings || {}; } catch (e) {}
+      var inc = (obj.legacyBase && obj.legacyBase.settings) || {};
+      var hasKey = ['sfKey', 'mmKey', 'stepKey', 'elKey', 'llmKey', 'sttKey'].some(function (k) { return !!cur[k]; });
+      var diff = [['llmBase', '大模型'], ['sttBase', '语音识别']].filter(function (f) { return inc[f[0]] && inc[f[0]] !== cur[f[0]]; });
+      if (diff.length) {
+        msg += '\n\n' + diff.map(function (f) {
+          return f[1] + '接口地址：备份里是 ' + inc[f[0]] + (hasKey ? '，将继续使用本机地址。' : '。填写 Key 前请确认这是你信任的地址。');
+        }).join('\n');
+      }
       if (check.warnings.length) msg += '\n\n注意：' + check.warnings.join('；');
       var ok = await VoiceUI.confirm({ title: '导入完整备份并恢复？', message: msg, okText: '导入并恢复' });
       if (!ok) return { ok: false, cancelled: true };
